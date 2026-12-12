@@ -9,7 +9,8 @@ public sealed record GameInstall(string Folder, string Source);
 /// Finds the player's PC game folders. A folder counts when it holds SimCity_1.dat (the name the game opens) and the
 /// executable Apps/SimCity 4.exe. Looked in: every Steam library (native, Flatpak, Snap; libraryfolders.vdf lists the extra
 /// ones, a Steam Deck's SD card among them) and the Wine prefixes of Wine, Lutris, Heroic, Bottles and PlayOnLinux, plus
-/// Heroic's own GOG installs. Only reads the file system.
+/// Heroic's own GOG installs; on macOS also CrossOver and Whisky bottles; on Windows the Steam, GOG and Maxis registry entries.
+/// Only reads the file system and the registry.
 /// </summary>
 public static class GameLocator
 {
@@ -53,6 +54,12 @@ public static class GameLocator
             if (IsGameFolder(full) && seen.Add(key)) found.Add(new GameInstall(full, source));
         }
 
+        if (OperatingSystem.IsWindows())
+        {
+            foreach ((string folder, string source) in WindowsInstalls()) Add(folder, source);
+            return found;
+        }
+
         foreach (string library in SteamLibraries(home))
             Add(Path.Combine(library, "steamapps", "common", SteamFolderName), "Steam");
 
@@ -62,6 +69,34 @@ public static class GameLocator
             foreach (string folder in GameFoldersInPrefix(prefix)) Add(folder, source);
 
         return found;
+    }
+
+    // ---- Windows: Steam (registry + libraryfolders.vdf), GOG (registry, game id 1207664593), the disc / EA install (Maxis key) ----
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    static IEnumerable<(string Folder, string Source)> WindowsInstalls()
+    {
+        static string? Read(Microsoft.Win32.RegistryKey root, string key, string value)
+        {
+            try { using var k = root.OpenSubKey(key); return k?.GetValue(value) as string; } catch (Exception) { return null; }
+        }
+        var hklm = Microsoft.Win32.Registry.LocalMachine; var hkcu = Microsoft.Win32.Registry.CurrentUser;
+        var results = new List<(string, string)>();
+        string? steam = Read(hkcu, @"Software\Valve\Steam", "SteamPath") ?? Read(hklm, @"SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath");
+        if (steam is not null)
+        {
+            var libraries = new List<string> { steam };
+            libraries.AddRange(LibraryPaths(Path.Combine(steam, "steamapps", "libraryfolders.vdf")));
+            foreach (string library in libraries) results.Add((Path.Combine(library, "steamapps", "common", SteamFolderName), "Steam"));
+        }
+        foreach (string key in new[] { @"SOFTWARE\WOW6432Node\GOG.com\Games\1207664593", @"SOFTWARE\GOG.com\Games\1207664593" })
+            if (Read(hklm, key, "path") is { } gog) results.Add((gog, "GOG"));
+        foreach (string key in new[] { @"SOFTWARE\WOW6432Node\Maxis\SimCity 4", @"SOFTWARE\Maxis\SimCity 4" })
+            if (Read(hklm, key, "Install Dir") is { } disc) results.Add((disc, "Disc / EA"));
+        string programs = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+        results.Add((Path.Combine(programs, "Maxis", "SimCity 4 Deluxe"), "Disc / EA"));
+        results.Add((Path.Combine(Path.GetPathRoot(programs) ?? "C:\\", "GOG Games", "SimCity 4 Deluxe Edition"), "GOG"));
+        return results;
     }
 
     // ---- Steam ----
@@ -76,6 +111,7 @@ public static class GameLocator
             Path.Combine(home, ".var", "app", "com.valvesoftware.Steam", ".local", "share", "Steam"),
             Path.Combine(home, ".var", "app", "com.valvesoftware.Steam", "data", "Steam"),
             Path.Combine(home, "snap", "steam", "common", ".local", "share", "Steam"),
+            Path.Combine(home, "Library", "Application Support", "Steam"),   // macOS
         ];
         var libraries = new List<string>();
         foreach (string root in roots)
@@ -132,6 +168,9 @@ public static class GameLocator
         foreach (string dir in SafeDirectories(Path.Combine(home, ".var", "app", "com.usebottles.bottles", "data", "bottles", "bottles"))) yield return (dir, "Wine (Bottles)");
         foreach (string dir in SafeDirectories(Path.Combine(home, ".PlayOnLinux", "wineprefix"))) yield return (dir, "Wine (PlayOnLinux)");
         foreach (string prefix in LutrisPrefixes(home)) yield return (prefix, "Wine (Lutris)");
+        // macOS: CrossOver and Whisky bottles are Wine prefixes
+        foreach (string dir in SafeDirectories(Path.Combine(home, "Library", "Application Support", "CrossOver", "Bottles"))) yield return (dir, "CrossOver");
+        foreach (string dir in SafeDirectories(Path.Combine(home, "Library", "Containers", "com.isaacmarovitz.Whisky", "Bottles"))) yield return (dir, "Whisky");
     }
 
     static readonly Regex YamlPrefix = new("^\\s*prefix:\\s*(?<p>.+?)\\s*$", RegexOptions.Compiled | RegexOptions.Multiline);

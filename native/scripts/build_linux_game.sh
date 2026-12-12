@@ -4,6 +4,9 @@
 #   scripts/build_linux_game.sh [debug]      debug: -O0 + AddressSanitizer + the main-thread check (platform/MainThread.h)
 #   scripts/build_linux_game.sh cover        function coverage: every function entry recorded, written to $SC4_FUNC_COVERAGE at exit
 #                                            (build/sc4_game_linux_cover; src/platform/FuncCoverage.cpp; tools/names/port_cover.py)
+#   scripts/build_linux_game.sh release      the packaged build (packaging/build-release.sh, in its container): build/sc4_game_linux_release,
+#                                            the same optimization as the dev build (the one every kit runs), libc++ linked statically,
+#                                            the libraries from $OCB_LINK_LIBS (the container's static SDL3 / FFmpeg / libjpeg / libmpg123)
 #   JOBS=N scripts/build_linux_game.sh      N parallel compiles (default: a quarter of the cores, so the desktop stays usable)
 #   WERROR=1 scripts/build_linux_game.sh    any compiler warning fails the build (the gate builds this way)
 #   SC4_GAME_CONTENTS=<folder with GameData/> build/sc4_game_linux [--shot out.png [--frames N] | --script scenario.txt]
@@ -13,6 +16,7 @@ set -e
 cd "$(dirname "$0")/.."
 MODE=${1:-fast}
 if [ "$MODE" = debug ]; then OBJ=build/linux_obj_debug; OUT=build/sc4_game_linux_debug; OPT="-O0 -g -fno-omit-frame-pointer -fsanitize=address -DOCB_THREADCHECK"; LD="-fsanitize=address"
+elif [ "$MODE" = release ]; then OBJ=build/linux_obj_release; OUT=build/sc4_game_linux_release; OPT="-O1 -g"; LD="-static-libstdc++ -Wl,--as-needed"
 elif [ "$MODE" = cover ]; then OBJ=build/linux_obj_cover; OUT=build/sc4_game_linux_cover; OPT="-O1 -g -finstrument-functions"; LD=""
 else OBJ=build/linux_obj; OUT=build/sc4_game_linux; OPT="-O1 -g"; LD=""; fi
 mkdir -p $OBJ
@@ -72,7 +76,7 @@ if [ -n "$WARNINGS" ]; then
   echo "$WARNINGS"; echo "$(echo "$WARNINGS" | wc -l) compiler warnings"
   [ "${WERROR:-0}" = 1 ] && { echo "WERROR=1: warnings fail the build"; exit 1; }
 fi
-clang++ -stdlib=libc++ $LD $OBJS $OBJ/lua50/liblua50.a $(pkg-config --libs sdl3 epoxy freetype2 libpng libjpeg libmpg123) $FFMPEG_LIBS -o $OUT
+clang++ -stdlib=libc++ $LD $OBJS $OBJ/lua50/liblua50.a ${OCB_LINK_LIBS:-$(pkg-config --libs sdl3 epoxy freetype2 libpng libjpeg libmpg123) $FFMPEG_LIBS} -o $OUT
 echo "built $OUT"
 # The runnable dev build in the project's bin/ folder (gitignored): the executable and its launcher, bin/open-city-builder.
 if [ "$MODE" = fast ]; then
