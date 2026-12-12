@@ -3,7 +3,7 @@
 
 Reads the `live: regionN` rows (scenario verb `live`), prints one row per trip and the verdict. From the first trip's
 return on (trip 1 may load caches that stay) no live count may grow. Exit 0 = no count grew, 1 = a leak, 2 = too few rows.
-The memory column is for reading only (the allocator keeps freed pages)."""
+The memory columns are for reading only (the allocator keeps freed pages), and so are the GL texture columns."""
 import sys
 
 log, trips = sys.argv[1], int(sys.argv[2])
@@ -15,10 +15,14 @@ for line in open(log, errors='replace'):
 if len(rows) != trips + 1 or trips < 2:
     print('leak trips: %d of %d region rows' % (len(rows), trips + 1))
     sys.exit(2)
-names = sorted({k for _, r in rows for k in r if k != 'rss_mb'})
-print('%-8s %8s ' % ('after', 'rss_mb') + ' '.join('%12s' % n[:12] for n in names))
+# For reading only: the *_mb memory columns and the GL texture columns (gltex, gltex_kb: the texture cache may keep textures)
+def reading(k): return k.endswith('_mb') or k.startswith('gltex')
+names = sorted({k for _, r in rows for k in r if not reading(k)})
+shown = [k for k in ('heap_mb', 'gltex', 'gltex_kb') if any(k in r for _, r in rows)]
+print('%-8s %8s ' % ('after', 'rss_mb') + ' '.join('%9s' % n for n in shown) + ' ' + ' '.join('%12s' % n[:12] for n in names))
 for label, r in rows:
-    print('%-8s %8s ' % (label, r.get('rss_mb', '?')) + ' '.join('%12s' % r.get(n, '0') for n in names))
+    print('%-8s %8s ' % (label, r.get('rss_mb', '?')) + ' '.join('%9s' % r.get(n, '?') for n in shown) + ' '
+          + ' '.join('%12s' % r.get(n, '0') for n in names))
 base, last = rows[1][1], rows[-1][1]
 leaks = []
 for n in names:

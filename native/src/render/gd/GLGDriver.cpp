@@ -16,6 +16,7 @@
 #include "render/SimGL.h"
 #include "render/TextureStageData.h"
 #include "render/gd/TextureTable.h"
+#include "platform/LiveCount.h"
 #include "render/dx7/dx7_to_metal_bridge.h"
 
 namespace gd {
@@ -174,7 +175,24 @@ GLuint Compile(GLenum type, const std::string& source) {
 struct Texture {
     GLuint name = 0;
     std::uint32_t format = 0, levels = 1;
+    long kb = 0;   // all levels, for the `live` row's gltex_kb
 };
+
+// The game's textures alive in GL and their size, on the scenario verb `live` row (gltex, gltex_kb): with the software
+// renderer a texture lives in the heap, so these tell GL storage the game still holds from the driver's own growth.
+std::atomic<long>& LiveTextures() { static std::atomic<long>& n = platform::LiveCount("gltex"); return n; }
+std::atomic<long>& LiveTextureKB() { static std::atomic<long>& n = platform::LiveCount("gltex_kb"); return n; }
+long TextureKB(std::uint32_t format, std::uint32_t w, std::uint32_t h, std::uint32_t levels) {
+    std::uint64_t bytes = 0;
+    for (std::uint32_t l = 0; l < levels; ++l) {
+        const std::uint32_t lw = std::max<std::uint32_t>(1, w >> l), lh = std::max<std::uint32_t>(1, h >> l);
+        if (format == kFmtDXT1 || format == kFmtDXT3 || format == kFmtDXT5)
+            bytes += std::uint64_t((lw + 3) / 4) * ((lh + 3) / 4) * (format == kFmtDXT1 ? 8 : 16);
+        else
+            bytes += std::uint64_t(lw) * lh * 4;
+    }
+    return long((bytes + 1023) / 1024);
+}
 
 // The debug switches, read once (a getenv per draw cost more than the draw at ~18,000 draws a frame).
 struct DebugSwitches {
@@ -327,6 +345,10 @@ struct cGLGDriver::Impl {
             glTexStorage2D(GL_TEXTURE_2D, GLsizei(levels), internal, GLsizei(w), GLsizei(h));
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, GLint(levels - 1));
             if (glGetError() != GL_NO_ERROR) { glDeleteTextures(1, &t.name); return false; }
+            t.kb = TextureKB(format, w, h, levels);
+            ++LiveTextures();
+            LiveTextureKB() += t.kb;
+            OCB_LIVE_TRACK("gltex", reinterpret_cast<const void*>(std::uintptr_t(texId) + 1));   // SC4_LIVESITES=gltex
             m->textures[texId] = t;
             return true;
         }
@@ -335,6 +357,9 @@ struct cGLGDriver::Impl {
             if (it == m->textures.end()) return;
             m->Dirty();
             if (!m->contextGone) glDeleteTextures(1, &it->second.name);
+            --LiveTextures();
+            LiveTextureKB() -= it->second.kb;
+            OCB_LIVE_UNTRACK("gltex", reinterpret_cast<const void*>(std::uintptr_t(texId) + 1));
             m->textures.erase(it);
         }
         bool UploadLevel(std::uint32_t texId, std::uint32_t level, std::uint32_t x, std::uint32_t y, std::uint32_t w, std::uint32_t h, const std::uint8_t* data, bool compressed) override {
