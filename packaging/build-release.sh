@@ -1,16 +1,25 @@
 #!/bin/bash
 # packaging/build-release.sh VERSION: the Linux release artifacts in packaging/out/VERSION/:
 #   open-city-builder-VERSION-linux-x64.tar.gz, open-city-builder_VERSION_amd64.deb, Open_City_Builder-VERSION-x86_64.AppImage
-#   (the Steam Deck artifact: one file, nothing needed from a read-only root), sc4_game_linux-VERSION.debug (symbols)
+#   (the Steam Deck artifact: one file, nothing needed from a read-only root), open-city-builder-VERSION-linux-musl-x64.tar.gz
+#   (built in packaging/build-musl.Containerfile), sc4_game_linux-VERSION.debug (symbols)
 # The game is built in the build image (packaging/build.Containerfile: Ubuntu 22.04, static SDL3 / FFmpeg / libc++), the
-# launcher with the .NET SDK ($DOTNET, default dotnet) as a self-contained single file. CPUS (default 24-31) pins both builds.
+# launcher in the .NET 10 SDK image (mcr.microsoft.com/dotnet/sdk:10.0) as a self-contained single file. CPUS (default 24-31) pins both builds.
 # Job counts are fixed (8): rootless podman here cannot pin a container to cores. Needs podman. Restores packages and fetches the image's sources from the network; the builds themselves run offline.
 set -euo pipefail
 V=${1:?usage: packaging/build-release.sh VERSION}
 R="$(cd "$(dirname "$0")/.." && pwd)"; P="$R/packaging"; OUT="$P/out/$V"; CPUS=${CPUS:-24-31}
-DOTNET=${DOTNET:-dotnet}; ID=io.github.codingncaffeine.OpenCityBuilder; IMAGE=ocb-build:22.04
+SDK=mcr.microsoft.com/dotnet/sdk:10.0; ID=io.github.codingncaffeine.OpenCityBuilder; IMAGE=ocb-build:22.04
 NCPU=$(( $(echo "$CPUS" | cut -d- -f2) - $(echo "$CPUS" | cut -d- -f1) + 1 ))
 rm -rf "$OUT"; mkdir -p "$OUT"
+
+# the launcher for one runtime id into $OUT/DIR (the SDK container restores from nuget.org; its output is owned by the user)
+publish_launcher() {
+  taskset -c "$CPUS" nice -n 10 podman run --rm -v "$R/launcher:/src:ro" -v "$OUT:/out" $SDK bash -c '
+    cp -r /src /tmp/launcher && rm -rf /tmp/launcher/bin /tmp/launcher/obj && cd /tmp/launcher &&
+    DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 dotnet publish -c Release -r '"$1"' --self-contained -v q -p:PublishSingleFile=true \
+      -p:VersionPrefix='"$V"' -p:DebugType=none -p:TreatWarningsAsErrors=true -o /out/'"$2"' > /tmp/publish.log 2>&1 || { tail -20 /tmp/publish.log; exit 1; }'
+}
 
 echo "== build image"
 taskset -c "$CPUS" nice -n 10 podman build -q -t $IMAGE -f "$P/build.Containerfile" "$P" > /dev/null
@@ -27,8 +36,7 @@ cp "$R/native/build/sc4_game_linux_release.debug" "$OUT/sc4_game_linux-$V.debug"
 
 echo "== launcher"
 STAGE="$OUT/stage/open-city-builder"; mkdir -p "$STAGE"
-( cd "$R/launcher" && taskset -c "$CPUS" "$DOTNET" publish -c Release -r linux-x64 --self-contained -nologo -v q \
-    -p:PublishSingleFile=true -p:VersionPrefix="$V" -p:DebugType=none -o "$OUT/launcher" )
+publish_launcher linux-x64 "launcher"
 cp "$OUT/launcher/open-city-builder" "$OUT/launcher/"*.so "$STAGE/"
 install -m 755 "$R/native/build/sc4_game_linux_release.stripped" "$STAGE/sc4_game_linux"
 install -m 644 "$P/open-city-builder.desktop" "$STAGE/$ID.desktop"
@@ -37,6 +45,23 @@ install -m 644 "$R/LICENSE" "$STAGE/LICENSE"
 
 echo "== tarball"
 tar -C "$OUT/stage" --owner=0 --group=0 -czf "$OUT/open-city-builder-$V-linux-x64.tar.gz" open-city-builder
+
+echo "== musl"
+MIMAGE=ocb-build-musl:3.22
+taskset -c "$CPUS" nice -n 10 podman build -q -t $MIMAGE -f "$P/build-musl.Containerfile" "$P" > /dev/null
+taskset -c "$CPUS" nice -n 10 podman run --rm --network none -v "$R:/w" -w /w/native $MIMAGE bash -c '
+  set -e
+  LIBS="$(pkg-config --static --libs sdl3) $(pkg-config --static --libs libavformat libavcodec libswscale libswresample libavutil)"
+  LIBS="$LIBS -Wl,-Bstatic -ljpeg -lmpg123 -Wl,-Bdynamic $(pkg-config --libs epoxy freetype2 libpng zlib)"
+  OCB_VARIANT=musl JOBS='"$NCPU"' WERROR=1 OCB_LINK_LIBS="$LIBS" bash scripts/build_linux_game.sh release
+  objcopy --strip-debug --strip-unneeded build/sc4_game_linux_release_musl build/sc4_game_linux_release_musl.stripped'
+MSTAGE="$OUT/stage-musl/open-city-builder"; mkdir -p "$MSTAGE"
+publish_launcher linux-musl-x64 "launcher-musl"
+cp "$OUT/launcher-musl/open-city-builder" "$OUT/launcher-musl/"*.so "$MSTAGE/"
+install -m 755 "$R/native/build/sc4_game_linux_release_musl.stripped" "$MSTAGE/sc4_game_linux"
+for f in "$ID.desktop" "$ID.png" LICENSE; do cp "$STAGE/$f" "$MSTAGE/"; done
+tar -C "$OUT/stage-musl" --owner=0 --group=0 -czf "$OUT/open-city-builder-$V-linux-musl-x64.tar.gz" open-city-builder
+rm -rf "$OUT/launcher-musl"
 
 echo "== AppImage"
 A="$OUT/AppDir"; rm -rf "$A"; mkdir -p "$A/usr/lib"
