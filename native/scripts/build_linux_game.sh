@@ -51,7 +51,8 @@ CF="$CF -Ibuild/generated"
 LUA=../third_party/lua-5.0.2
 CF="$CF -I$LUA/include -I$LUA/src"
 [ $LUA/etc/compat.lua -nt build/generated/lua_compat.inc ] && rm -f $OBJ/src_lua_SCLuaInstance.cpp.o
-if [ "$MODE" = windows ]; then CC=x86_64-w64-mingw32-clang AR=x86_64-w64-mingw32-ar LUA_OPT="$OPT" bash scripts/build_lua50.sh $OBJ/lua50
+if [ "$MODE" = windows ]; then   # Lua 5.0 on Windows' 64-bit model (long is 32 bits) and its own pclose: two warnings of third-party code
+  LUA_EXTRA_FLAGS="-Wno-tautological-constant-out-of-range-compare -Wno-macro-redefined" CC=x86_64-w64-mingw32-clang AR=x86_64-w64-mingw32-ar LUA_OPT="$OPT" bash scripts/build_lua50.sh $OBJ/lua50
 else LUA_OPT="$OPT" bash scripts/build_lua50.sh $OBJ/lua50; fi
 LIST=scripts/linux_game_link_list.txt
 if [ "$MODE" = cover ]; then grep -v "^#" scripts/linux_game_link_list.txt > $OBJ/link_list.txt; echo src/platform/FuncCoverage.cpp >> $OBJ/link_list.txt; LIST=$OBJ/link_list.txt; fi
@@ -92,7 +93,10 @@ if [ -n "$WARNINGS" ]; then
   [ "${WERROR:-0}" = 1 ] && { echo "WERROR=1: warnings fail the build"; exit 1; }
 fi
 if [ "$MODE" = windows ]; then   # every library static (the image's /opt/deps), plus the Windows system libraries they need
-  OCB_LINK_LIBS="$(pkg-config --static --libs sdl3 epoxy freetype2 libpng libjpeg libmpg123) $(pkg-config --static --libs libavformat libavcodec libswscale libswresample libavutil 2>/dev/null) -lws2_32 -lpsapi"
+  OCB_LINK_LIBS="$(pkg-config --static --libs sdl3 epoxy freetype2 libpng libjpeg libmpg123) $(pkg-config --static --libs libavformat libavcodec libswscale libswresample libavutil 2>/dev/null) -lws2_32 -lpsapi -lpthread"
+  # binmode.o: files open in binary mode by default, as on POSIX (the sources pass no O_BINARY; text mode would turn the
+  # packages' CR LF bytes into LF)
+  OCB_LINK_LIBS="$($CXX_CMD -print-file-name=binmode.o) $OCB_LINK_LIBS"
 fi
 $CXX_CMD -stdlib=libc++ $LD $OBJS $OBJ/lua50/liblua50.a ${OCB_LINK_LIBS:-$(pkg-config --libs sdl3 epoxy freetype2 libpng libjpeg libmpg123) $FFMPEG_LIBS} -o $OUT
 echo "built $OUT"

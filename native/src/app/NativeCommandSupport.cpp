@@ -66,11 +66,13 @@ SDL_Window* GameWindow() {
 
 // ---- the misc commands ----------------------------------------------------------------------------------------------
 
+#if !defined(_WIN32)
 // /proc/self/status "Name:   1234 kB" in KB, 0 when the line is missing
 std::uint32_t StatusKb(const std::string& status, const char* key) {
     const std::size_t at = status.find(key);
     return at == std::string::npos ? 0 : std::uint32_t(std::strtoul(status.c_str() + at + std::strlen(key), nullptr, 10));
 }
+#endif
 
 class MiscHost final : public ICommandSystemSupportHost {
 public:

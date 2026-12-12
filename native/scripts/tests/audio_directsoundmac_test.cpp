@@ -40,7 +40,7 @@ struct Api final : IAudioQueueApi {
 int main() {
     Api api;
     SetAudioQueueApi(&api);
-    for (int i = 0; i < 16; ++i) IID_IDirectSound3DBuffer.bytes[i] = std::uint8_t(i + 1), IID_IDirectSound3DListener.bytes[i] = std::uint8_t(i + 21), IID_IDirectSoundBuffer8.bytes[i] = std::uint8_t(i + 41);
+    for (int i = 0; i < 16; ++i) IID_IDirectSound3DBuffer_Mac.bytes[i] = std::uint8_t(i + 1), IID_IDirectSound3DListener_Mac.bytes[i] = std::uint8_t(i + 21), IID_IDirectSoundBuffer8_Mac.bytes[i] = std::uint8_t(i + 41);
     IDirectSound_Mac::ResetGlobalsForTest();
     auto* ds = new IDirectSound_Mac();
     ds->AddRef();
@@ -49,7 +49,7 @@ int main() {
     CHECK(ds->GetCaps(&caps) == 0 && caps.flags == 0xf7f && caps.minSecondarySampleRate == 500 && caps.maxSecondarySampleRate == 48000 &&
           caps.freeHwMixingAllBuffers == 32 && caps.unlockTransferRateHwBuffers == 2);
     void* none = reinterpret_cast<void*>(1);
-    CHECK(ds->QueryInterface(IID_IDirectSoundBuffer8, &none) == DSERR_NOINTERFACE && !none);
+    CHECK(ds->QueryInterface(IID_IDirectSoundBuffer8_Mac, &none) == DSERR_NOINTERFACE && !none);
 
     tWAVEFORMATEX fmt{1, 2, 22050, 88200, 4, 16, 0};   // 22050 Hz, 16-bit stereo
     _DSBUFFERDESC desc{0x14, 2 /*static*/, 44100, 0, &fmt};
@@ -127,10 +127,10 @@ int main() {
 
     // 3D: positions turn into pan / distance gain through the listener
     void* raw = nullptr;
-    CHECK(buf->QueryInterface(IID_IDirectSound3DBuffer, &raw) == 0 && raw && buf->MacGet3DBuffer() == raw);
+    CHECK(buf->QueryInterface(IID_IDirectSound3DBuffer_Mac, &raw) == 0 && raw && buf->MacGet3DBuffer() == raw);
     auto* b3d = static_cast<IDirectSound3DBuffer_Mac*>(raw);
     void* lraw = nullptr;
-    CHECK(buf->QueryInterface(IID_IDirectSound3DListener, &lraw) == 0 && lraw);
+    CHECK(buf->QueryInterface(IID_IDirectSound3DListener_Mac, &lraw) == 0 && lraw);
     auto* listener = static_cast<IDirectSound3DListener_Mac*>(lraw);
     _DS3DBUFFER bp{}; bp.size = 0x40;
     CHECK(b3d->GetAllParameters(&bp) == 0 && bp.minDistance == 1.0f && bp.maxDistance == 1.0e9f && bp.mode == 0);

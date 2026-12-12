@@ -175,7 +175,13 @@ std::uint32_t SC4CreateCitySerialNumber() {
     epoch.tm_yday = 1;
     epoch.tm_isdst = 1;
     const std::time_t base = std::mktime(&epoch);
-    const std::uint32_t offset = static_cast<std::uint32_t>(base) - static_cast<std::uint32_t>(::timezone);
+#if defined(_WIN32)   // the same seconds west of UTC; the UCRT's timezone variable is deprecated
+    long zone = 0;
+    _get_timezone(&zone);
+#else
+    const long zone = ::timezone;
+#endif
+    const std::uint32_t offset = static_cast<std::uint32_t>(base) - static_cast<std::uint32_t>(zone);
     return (random.RandomUint32Uniform() & 0xf) | ((static_cast<std::uint32_t>(now) - offset) * 16u);   // wraps like the 32-bit original
 }
 

@@ -15,6 +15,11 @@ namespace {
 
 // macOS open(2) flag values used by the original binary.
 constexpr int kOpenReadWrite = 2, kOpenWriteOnly = 1;
+#if defined(_WIN32)
+constexpr int kOpenBinary = O_BINARY;   // Windows opens in text mode unless asked: CR LF folded, 0x1A read as the end of the file
+#else
+constexpr int kOpenBinary = 0;
+#endif
 constexpr int kOpenCreate = O_CREAT, kOpenTruncate = O_TRUNC, kOpenExclusive = O_EXCL;   // macOS: 0x200, 0x400, 0x800 (symbolic so Linux builds map correctly)
 constexpr int kFilePermissions = 0x180;  // 0600
 constexpr int kErrAccess = 0x20000002, kErrExists = 0x20000001;
@@ -134,7 +139,7 @@ bool cRZFile::Open(int access, int creation, int shareFlags) {
         case 4: flags |= kOpenTruncate; break;
         default: break;
     }
-    fd_ = ::open(NativePath(path_), static_cast<int>(flags), kFilePermissions);
+    fd_ = ::open(NativePath(path_), static_cast<int>(flags) | kOpenBinary, kFilePermissions);
     if (fd_ == -1) {
         if (errno == EACCES) lastError_ = kErrAccess;
         else if (errno == EEXIST) lastError_ = kErrExists;
@@ -489,7 +494,7 @@ bool cRZFile::Copy(const cIGZFile& source, bool overwrite) {
 // Static helpers
 
 bool cRZFile::FileCreate(const cIGZString& path, bool truncate) {
-    int fd = ::open(NativePath(path), kOpenReadWrite | kOpenCreate | (truncate ? kOpenTruncate : 0), kFilePermissions);   // macOS 0x602 / 0x202
+    int fd = ::open(NativePath(path), kOpenReadWrite | kOpenCreate | (truncate ? kOpenTruncate : 0) | kOpenBinary, kFilePermissions);   // macOS 0x602 / 0x202
     if (fd == -1) return false;
     ::close(fd);
     return true;
@@ -504,9 +509,9 @@ bool cRZFile::Copy(const cIGZString& source, const cIGZString& dest, bool overwr
     if (source.ReverseFindChars(".DS_Store", 0xffffffffu, true) != static_cast<std::size_t>(-1))
         return true;  // Finder metadata is silently skipped
     if (!overwrite && FileExists(dest)) return false;    // Windows 0x0091a2f9: CopyFileA(.., bFailIfExists = !overwrite)
-    int in = ::open(NativePath(source), 0);
+    int in = ::open(NativePath(source), kOpenBinary);
     if (in == -1) return false;
-    int out = ::open(NativePath(dest), kOpenWriteOnly | kOpenCreate | kOpenTruncate, kFilePermissions);   // macOS 0x601
+    int out = ::open(NativePath(dest), kOpenWriteOnly | kOpenCreate | kOpenTruncate | kOpenBinary, kFilePermissions);   // macOS 0x601
     bool ok = false;
     if (out != -1) {
         std::vector<std::uint8_t> chunk(0x40000);
@@ -618,7 +623,7 @@ static bool MakeUniqueTempFile(const std::string& dir, std::string prefix, std::
     int stamp = static_cast<int>(std::time(nullptr));
     for (int attempt = 0; attempt < 10000; ++attempt) {
         std::string candidate = BuildTempName(dir.c_str(), prefix, stamp, ext);
-        int fd = ::open(candidate.c_str(), O_CREAT | O_EXCL, kFilePermissions);  // 0xa00 on macOS
+        int fd = ::open(candidate.c_str(), O_CREAT | O_EXCL | kOpenBinary, kFilePermissions);  // 0xa00 on macOS
         if (fd != -1) {
             ::close(fd);
             result = candidate;

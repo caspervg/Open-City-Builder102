@@ -138,7 +138,7 @@ bool CombineHugeTile(const std::string& regionDir, int x, int z, const HugeTileP
     const fs::path dir = CombinedDir(regionDir, x, z);
     std::error_code error;
     if (fs::exists(dir)) {
-        if (Debug()) std::fprintf(stderr, "huge tiles: %s already exists\n", dir.c_str());
+        if (Debug()) std::fprintf(stderr, "huge tiles: %s already exists\n", dir.string().c_str());
         return false;
     }
     fs::create_directories(dir, error);

@@ -15,6 +15,11 @@
 #include "rz/SocketErrorTable.inc"
 
 namespace {
+#if defined(_WIN32)
+using NativeFd = SOCKET;   // FD_SET takes Winsock's own handle type
+#else
+using NativeFd = int;
+#endif
 // The platform's own socket constants: the original's numbers (SOL_SOCKET 0xffff, SO_REUSEADDR 4, FIONREAD 0x4004667f...) are
 // the BSD ones and equal these on macOS; Linux numbers them differently.
 constexpr int kSolSocket = SOL_SOCKET;
@@ -46,8 +51,8 @@ int Wait(std::int64_t socket, bool read, bool write, std::uint32_t timeoutMs) {
         timeout.tv_usec = static_cast<int>((timeoutMs % 1000) * 1000);
         pointer = &timeout;
     }
-    if (read) FD_SET(static_cast<int>(socket), &readSet);
-    if (write) FD_SET(static_cast<int>(socket), &writeSet);
+    if (read) FD_SET(static_cast<NativeFd>(socket), &readSet);
+    if (write) FD_SET(static_cast<NativeFd>(socket), &writeSet);
     return ::select(static_cast<int>(socket) + 1, read ? &readSet : nullptr, write ? &writeSet : nullptr, nullptr, pointer);
 }
 }  // namespace
@@ -255,7 +260,7 @@ std::uint32_t cRZNetSocket::IsReadableAndOrWritable(std::uint32_t waitMode, std:
         timeout.tv_usec = static_cast<int>((timeoutMs % 1000) * 1000);
         pointer = &timeout;
     }
-    const int fd = static_cast<int>(socket_);
+    const NativeFd fd = static_cast<NativeFd>(socket_);
     if (waitMode & kWaitRead) FD_SET(fd, &readSet);
     if (waitMode & kWaitWrite) FD_SET(fd, &writeSet);
     // Like the original this passes nfds = 0 and looks at the sets afterwards.
@@ -423,7 +428,7 @@ bool cRZNetStreamSocket::IsSocketConnected() {   // @ 0x10079caec
     if (socket_ == -1) return false;
     fd_set set;
     FD_ZERO(&set);
-    FD_SET(static_cast<int>(socket_), &set);
+    FD_SET(static_cast<NativeFd>(socket_), &set);
     timeval none{};   // the original leaves the timeout argument unset
     if (::select(1, &set, nullptr, nullptr, &none) != -1) return true;
     Fail();

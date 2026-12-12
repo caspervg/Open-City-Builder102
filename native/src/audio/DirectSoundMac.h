@@ -33,7 +33,7 @@ struct GUID16 {
     std::uint8_t bytes[16];
     friend bool operator==(const GUID16& a, const GUID16& b) { return std::memcmp(a.bytes, b.bytes, 16) == 0; }
 };
-extern GUID16 IID_IDirectSound3DBuffer, IID_IDirectSound3DListener, IID_IDirectSoundBuffer8;   // set up by the application
+extern GUID16 IID_IDirectSound3DBuffer_Mac, IID_IDirectSound3DListener_Mac, IID_IDirectSoundBuffer8_Mac;   // set up by the application (_Mac: the Windows SDK has its own of these names)
 
 struct tWAVEFORMATEX {   // 18 bytes
     std::uint16_t formatTag, channels;

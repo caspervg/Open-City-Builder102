@@ -14,6 +14,9 @@
 #include "gz/RZServices.h"
 #include "platform/Unwired.h"
 #include "gz/cGZCOM.h"
+#include <cstdio>
+#include <cstdlib>
+
 #include "gz/cGZDBSegmentDirectoryFiles.h"
 #include "gz/cGZDBSegmentPackedFile.h"
 #include "gz/cGZPersistDBSegmentMultiPackedFiles.h"
@@ -93,16 +96,27 @@ std::string Extension(const std::string& path) {
 }
 }  // namespace
 
+// SC4_SEGDEBUG=1: every segment's path and how far it got (init, path, open, registered)
+bool SegDebug() { static const bool on = std::getenv("SC4_SEGDEBUG") != nullptr; return on; }
+
 void SetupPackedFileSegment(const cRZString& path, bool multiFile, bool onlyDatabases) {
     cRZAutoRefCount<cIGZPersistDBSegment> segment = CreateSegment(multiFile);
-    if (!segment) return;
+    if (!segment) { if (SegDebug()) std::fprintf(stderr, "segment %s: not created\n", path.ToChar()); return; }
     if (onlyDatabases && cGZDBSegmentPackedFile::IsDatabaseFile(path, true) == -1) return;
     if (segment->Init()) {
-        if (segment->SetPath(path) && segment->Open(true, false)) {
+        const bool pathSet = segment->SetPath(path);
+        const bool opened = pathSet && segment->Open(true, false);
+        if (opened) {
             cRZAutoRefCount<cIGZPersistResourceManager> manager;
-            if (ResourceManager(manager) && manager->RegisterDBSegment(*segment)) return;
+            const bool registered = ResourceManager(manager) && manager->RegisterDBSegment(*segment);
+            if (SegDebug()) std::fprintf(stderr, "segment %s: %s\n", path.ToChar(), registered ? "registered" : "opened, not registered");
+            if (registered) return;
+        } else if (SegDebug()) {
+            std::fprintf(stderr, "segment %s: %s\n", path.ToChar(), pathSet ? "did not open" : "path refused");
         }
         segment->Shutdown();
+    } else if (SegDebug()) {
+        std::fprintf(stderr, "segment %s: Init failed\n", path.ToChar());
     }
 }
 
@@ -117,6 +131,7 @@ bool cSC4App::SetupResources() {
 
     cRZString directory;
     GetDataDirectory(directory, -1);
+    if (SegDebug()) std::fprintf(stderr, "segments: data directory %s, %zu .dat files\n", directory.ToChar(), DatFilesIn(directory.ToChar()).size());
     for (const std::string& name : DatFilesIn(directory.ToChar())) SetupPackedFileSegment(cRZString((std::string(directory.ToChar()) + name).c_str()), false, false);
     GetDataDirectory(directory, 0);
     for (const std::string& name : DatFilesIn(directory.ToChar())) SetupPackedFileSegment(cRZString((std::string(directory.ToChar()) + name).c_str()), false, false);

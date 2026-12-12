@@ -1,5 +1,6 @@
 #include "platform/SimClock.h"
 #include "gz/cGZDBSegmentPackedFile.h"
+#include <cstdlib>
 
 #include <algorithm>
 #include <cstdio>
@@ -100,11 +101,23 @@ bool cGZDBSegmentPackedFile::Open(bool read, bool write) {
     }
     bool ok = false;
     if (file_.Length() != 0 || ((openFlags_ & 2) && WriteEmptyHeaderRecord())) {
+        const char* failed = nullptr;   // SC4_SEGDEBUG: the step that refused the file
         if (!ReadHeaderRecord()) {
             if ((openFlags_ & 2) && WriteEmptyHeaderRecord()) ok = true;
-        } else if (ReadIndexRecord() && ReadHoleRecord()) {
+            else failed = "header";
+        } else if (!ReadIndexRecord()) {
+            failed = "index";
+        } else if (!ReadHoleRecord()) {
+            failed = "holes";
+        } else {
             ok = ReadCompressedSetRecord();
+            if (!ok) failed = "compressed set";
         }
+        static const bool debug = std::getenv("SC4_SEGDEBUG") != nullptr;
+        if (failed && debug) std::fprintf(stderr, "packed file %s: the %s record did not read (length %u)\n", path_.ToChar(), failed, static_cast<unsigned>(file_.Length()));
+    } else {
+        static const bool debug = std::getenv("SC4_SEGDEBUG") != nullptr;
+        if (debug) std::fprintf(stderr, "packed file %s: empty\n", path_.ToChar());
     }
     if (!ok) {
         file_.Close();

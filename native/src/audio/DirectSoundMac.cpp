@@ -6,7 +6,7 @@
 
 #pragma STDC FP_CONTRACT OFF
 
-GUID16 IID_IDirectSound3DBuffer{}, IID_IDirectSound3DListener{}, IID_IDirectSoundBuffer8{};
+GUID16 IID_IDirectSound3DBuffer_Mac{}, IID_IDirectSound3DListener_Mac{}, IID_IDirectSoundBuffer8_Mac{};
 float gAmbientVolumeLimit = 1.0f;
 
 namespace {
@@ -249,13 +249,13 @@ IDirectSoundBuffer_Mac::~IDirectSoundBuffer_Mac() {
 
 std::int32_t IDirectSoundBuffer_Mac::QueryInterface(const GUID16& iid, void** out) {
     void* result;
-    if (iid == IID_IDirectSound3DBuffer) {
+    if (iid == IID_IDirectSound3DBuffer_Mac) {
         MacCreate3DBuffer();
         result = buffer3D_;
         gAmbientVolumeLimit = 1.0f;
-    } else if (iid == IID_IDirectSound3DListener) {
+    } else if (iid == IID_IDirectSound3DListener_Mac) {
         result = owner_->MacGet3DListener();
-    } else if (iid == IID_IDirectSoundBuffer8) {
+    } else if (iid == IID_IDirectSoundBuffer8_Mac) {
         *out = this;
         AddRef();
         return 0;
