@@ -9,7 +9,7 @@ public sealed class LauncherSettings
     public string? GameFolder { get; set; }
 
     // Linux: $XDG_CONFIG_HOME/open-city-builder (~/.config/...); Windows: %APPDATA%\Open City Builder; macOS: ~/Library/Application
-    // Support/Open City Builder (native/docs/FILES.md lists every file the game and the launcher keep).
+    // Support/Open City Builder (the wiki page Playing the Game lists every file the game and the launcher keep).
     static string FilePath
     {
         get
