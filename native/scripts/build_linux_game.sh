@@ -32,7 +32,7 @@ CF="-std=c++20 -stdlib=libc++ -ffp-contract=off -include cstdlib -include cmath 
 # The window and taskbar icon (art/logo-256.png) is compiled into the game; a new logo rebuilds the file that includes it.
 mkdir -p build/generated
 if [ ! -f build/generated/app_icon.inc ] || [ ../art/logo-256.png -nt build/generated/app_icon.inc ]; then
-  (cd ../art && xxd -i -n app_icon_png logo-256.png) > build/generated/app_icon.inc
+  (cd ../art && xxd -i logo-256.png | sed "s/logo_256_png/app_icon_png/g") > build/generated/app_icon.inc   # no -n: Ubuntu 22.04's xxd lacks it
   rm -f $OBJ/src_app_linux_game_main_linux.cpp.o
 fi
 CF="$CF -Ibuild/generated"
