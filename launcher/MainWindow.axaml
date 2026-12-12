@@ -15,8 +15,7 @@
           <TextBlock Text="Choose your game folder" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource DimTextBrush}" />
         </StackPanel>
       </StackPanel>
-      <TextBlock Grid.Row="1" Margin="0,12,0,8" TextWrapping="Wrap" Foreground="{StaticResource DimTextBrush}"
-                 Text="Open City Builder plays on the files of your own installed copy of the game (the GOG, Steam or disc edition, run under Wine or Proton). Pick the folder that holds SimCity_1.dat." />
+      <TextBlock Grid.Row="1" x:Name="Intro" Margin="0,12,0,8" TextWrapping="Wrap" Foreground="{StaticResource DimTextBrush}" />
       <Border Grid.Row="2" Background="{StaticResource InsetBrush}" CornerRadius="6" BorderThickness="1.5"
               BorderBrush="{StaticResource InsetEdge}" Padding="4">
         <Panel>

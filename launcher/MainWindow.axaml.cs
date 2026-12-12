@@ -14,6 +14,8 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         DataContext = this;
+        Intro.Text = "Open City Builder plays on the files of your own installed copy of the game (the GOG, Steam or disc edition" +
+                     (OperatingSystem.IsWindows() ? "" : ", run under Wine or Proton") + "). Pick the folder that holds SimCity_1.dat.";
         Status.Text = "Looking for the game…";
         _ = ScanAsync();
     }
