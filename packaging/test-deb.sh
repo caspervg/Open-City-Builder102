@@ -18,7 +18,7 @@ for image in $IMAGES; do
     apt-get update -q >/dev/null && apt-get install -y -q /pkg.deb xvfb xauth dbus libgl1-mesa-dri >/dev/null 2>/tmp/apt.err || { echo "INSTALL FAILED"; tail -5 /tmp/apt.err; exit 1; }
     missing=$(ldd /opt/open-city-builder/sc4_game_linux /opt/open-city-builder/open-city-builder /opt/open-city-builder/*.so | grep "not found" || true)
     [ -z "$missing" ] || { echo "LDD: $missing"; exit 1; }
-    HOME=/tmp/home; mkdir -p $HOME; open-city-builder --probe; rc=$?; [ $rc -le 1 ] || { echo "PROBE rc=$rc"; exit 1; }
+    HOME=/tmp/home; mkdir -p $HOME; rc=0; open-city-builder --probe || rc=$?; [ $rc -le 1 ] || { echo "PROBE rc=$rc"; exit 1; }
     if [ -d /game ]; then
       printf "wait-region 90000\nlive booted\nquit\n" > /tmp/s.txt
       SC4_GAME_DIR=/game LIBGL_ALWAYS_SOFTWARE=1 SDL_AUDIO_DRIVER=dummy SDL_VIDEO_DRIVER=x11 timeout 240 xvfb-run -a -s "-screen 0 1280x1024x24" \

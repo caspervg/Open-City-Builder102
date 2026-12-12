@@ -15,7 +15,7 @@ taskset -c "$CPUS" nice -n 10 podman run --rm "${mount[@]}" docker.io/library/ar
   missing=$(LD_LIBRARY_PATH=/tmp/squashfs-root/usr/lib ldd /tmp/squashfs-root/sc4_game_linux /tmp/squashfs-root/open-city-builder /tmp/squashfs-root/*.so | grep "not found" || true)
   [ -z "$missing" ] || { echo "LDD: $missing"; exit 1; }
   export HOME=/tmp/home; mkdir -p $HOME
-  APPIMAGE_EXTRACT_AND_RUN=1 /tmp/app --probe; rc=$?; [ $rc -le 1 ] || { echo "PROBE rc=$rc"; exit 1; }
+  rc=0; APPIMAGE_EXTRACT_AND_RUN=1 /tmp/app --probe || rc=$?; [ $rc -le 1 ] || { echo "PROBE rc=$rc"; exit 1; }
   if [ -d /game ]; then
     printf "wait-region 90000\nlive booted\nquit\n" > /tmp/s.txt
     SC4_GAME_DIR=/game LIBGL_ALWAYS_SOFTWARE=1 SDL_AUDIO_DRIVER=dummy SDL_VIDEO_DRIVER=x11 LD_LIBRARY_PATH=/tmp/squashfs-root/usr/lib timeout 240 \
