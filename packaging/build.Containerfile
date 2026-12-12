@@ -39,3 +39,5 @@ RUN wget -qO /opt/appimagetool https://github.com/AppImage/appimagetool/releases
  && wget -qO /opt/runtime-x86_64 https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64 \
  && sha256sum /opt/runtime-x86_64 > /opt/runtime-x86_64.sha256
 ENV PKG_CONFIG_PATH=/opt/deps/lib/pkgconfig:/opt/deps/lib/x86_64-linux-gnu/pkgconfig
+# appimagetool needs file(1)
+RUN apt-get update -q && apt-get install -y -q --no-install-recommends file && rm -rf /var/lib/apt/lists/*

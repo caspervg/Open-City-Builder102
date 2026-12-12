@@ -63,7 +63,7 @@ taskset -c "$CPUS" nice -n 10 podman run --rm --network none -v "$OUT:/out" -v "
   for lib in libepoxy.so.0 libfreetype.so.6 libpng16.so.16 libbrotlidec.so.1 libbrotlicommon.so.1 libbz2.so.1.0; do
     cp -L "$(ldconfig -p | awk -v l=$lib "\$1 == l && /x86-64/ {print \$NF; exit}")" /out/AppDir/usr/lib/
   done
-  cd /out && ARCH=x86_64 VERSION='"$V"' /opt/appimagetool --appimage-extract-and-run --runtime-file /opt/runtime-x86_64 -n AppDir "Open_City_Builder-'"$V"'-x86_64.AppImage" > /dev/null 2>&1
+  cd /out && ARCH=x86_64 VERSION='"$V"' /opt/appimagetool --appimage-extract-and-run --runtime-file /opt/runtime-x86_64 -n AppDir "Open_City_Builder-'"$V"'-x86_64.AppImage" > /tmp/appimagetool.log 2>&1 || { tail -15 /tmp/appimagetool.log; exit 1; }
   cat /opt/runtime-x86_64.sha256'
 rm -rf "$A"
 
