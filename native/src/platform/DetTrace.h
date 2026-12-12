@@ -7,7 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 #if defined(__GLIBC__)
-#include <execinfo.h>
+#include "platform/Backtrace.h"
 #endif
 #include <thread>
 

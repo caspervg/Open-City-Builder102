@@ -7,7 +7,7 @@
 #include "sc4/WinAnimationRecorder.h"
 #include "platform/LiveCount.h"
 #if defined(__GLIBC__)
-#include <execinfo.h>
+#include "platform/Backtrace.h"
 static inline int RenderRefBacktrace(void** f, int n) { return backtrace(f, n); }
 #else
 static inline int RenderRefBacktrace(void**, int) { return 0; }

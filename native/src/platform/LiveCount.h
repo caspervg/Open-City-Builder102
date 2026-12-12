@@ -52,7 +52,7 @@ inline std::vector<std::pair<std::string, long>> LiveCountSnapshot() {
 #include <cstdlib>
 #include <cstring>
 #include <unordered_map>
-#if defined(__linux__) || defined(__APPLE__)
+#if __has_include(<execinfo.h>)   // creation sites need backtrace() (glibc, macOS); elsewhere the counts alone
 #include <dlfcn.h>
 #include <execinfo.h>
 #define OCB_LIVE_SITES 1

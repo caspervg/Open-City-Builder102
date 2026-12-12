@@ -1,10 +1,6 @@
 #include <cstdio>
 #include <cstdlib>
-#if defined(__GLIBC__)
-#include <execinfo.h>
-#else
-static inline int backtrace(void**, int) { return 0; }
-#endif
+#include "platform/Backtrace.h"
 
 #include "sc4/cSTETerrain.h"
 

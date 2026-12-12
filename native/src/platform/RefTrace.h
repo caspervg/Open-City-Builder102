@@ -7,7 +7,7 @@
 #include <cstdlib>
 #include <cstring>
 #if defined(__GLIBC__)
-#include <execinfo.h>
+#include "platform/Backtrace.h"
 #endif
 
 namespace platform {

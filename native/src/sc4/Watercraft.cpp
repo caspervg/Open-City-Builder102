@@ -1,7 +1,7 @@
 #include "sc4/Watercraft.h"
 
 #include <dlfcn.h>
-#include <execinfo.h>
+#include "platform/Backtrace.h"
 #include "platform/Unwired.h"
 
 #include <algorithm>
@@ -876,7 +876,11 @@ static void TraceBoatRemoval(const void* boat, std::uint32_t state) {
     static const bool on = std::getenv("SC4_BOATREMOVEDEBUG") != nullptr;
     if (!on) return;
     void* frames[12];
+#if defined(OCB_HAVE_BACKTRACE)
     const int count = backtrace(frames, 12);
+#else
+    const int count = 0;   // no backtrace() in this C library (Windows, musl): the state alone
+#endif
     std::fprintf(stderr, "watercraft %p enters remove state %u:", boat, state);
     for (int i = 1; i < count; ++i) {
         Dl_info info{};
