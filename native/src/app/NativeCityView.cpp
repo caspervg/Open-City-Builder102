@@ -434,7 +434,10 @@ struct CityRenderTarget {
 CameraHost& TheCameraHost() { static CameraHost host; return host; }
 
 void ForgetCityRender(sc4::cSC43DRender* render) {
-    if (g_cityRender == render) g_cityRender = nullptr;
+    if (g_cityRender == render) {
+        g_cityRender = nullptr;
+        g_target.control = nullptr;   // the renderer held the camera control
+    }
     if (TheCameraHost().render == render) TheCameraHost().render = nullptr;
 }
 
@@ -496,6 +499,9 @@ bool PrepareCityRenderStack(cISC4City* cityInterface) {
     render->SetViewportSize(static_cast<std::uint32_t>(g_target.width), static_cast<std::uint32_t>(g_target.height));
     render->SetCamera(camera);
     render->SetCameraControl(control);
+    // the renderer holds both now; the references they were made with go (both are freed with the city's renderer)
+    if (camera->Release() == 0) delete camera;   // cS3DCamera::Release does not delete (the renderer's SetCamera deletes at 0)
+    control->Release();
     cameraHost.render = render;
     g_cityRender = render;
     g_target.renderOk = render->Init();

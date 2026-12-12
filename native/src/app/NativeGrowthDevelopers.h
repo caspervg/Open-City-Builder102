@@ -49,6 +49,7 @@ const sc4::TractGrowthAttemptRecord* NativeLastFailedBuild(int x, int z, std::ui
 // cSC4TractDeveloper::UpdatePopulation for one developer's tract (building development vslot 0x118 -> tract developer vslot 0x38).
 void NativeTractUpdatePopulation(void* developer, int tractX, int tractZ);
 void InstallTractDeveloperHost();
+void TractDevelopmentCityClosed();   // the closing city's growth developer views (NativeTractDevelopment.cpp)
 void NativeDeclineReport();   // kit verb "decline": lots by state, abandonments and reoccupations
 void NativeGrowTractReport(std::uint32_t developerType, int cellX, int cellZ);   // kit verb "growtract": Grow on one cell's tract, with the outcome counts
 void NativeLotsRectReport(int x0, int z0, int x1, int z1);   // kit verb "lotsrect": the zoned lots overlapping a cell rectangle

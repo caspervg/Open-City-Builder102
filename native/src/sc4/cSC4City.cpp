@@ -381,6 +381,7 @@ bool cSC4City::Shutdown() {
         if (id == CityComponent::OccupantManager) host_->PumpMessageServer2();
         slot = nullptr;
     }
+    host_->OnCityComponentsShutDown();
     host_->UnregisterCityCommands(this);
     initialized_ = false;
     return true;

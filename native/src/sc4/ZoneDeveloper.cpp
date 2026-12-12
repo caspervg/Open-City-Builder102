@@ -523,7 +523,14 @@ bool cSC4ZoneDeveloper::Read(cIGZIStream& stream) {
             } else {
                 lots_.push_back(lot);
                 ++lotCount_;
-                if (adapter && g_host) g_host->LotRead(lot, adapter);
+                if (adapter) {
+                    // The stream's reference is to the save adapter, which owns the lot; the developer holds lots by their own
+                    // reference (as for a lot read through the host), so it takes one on the lot and gives the adapter's back.
+                    // The host's save table keeps the adapter (its own reference) until the city closes.
+                    if (g_host) g_host->LotRead(lot, adapter);
+                    lot->AddRef();
+                    adapter->Release();
+                }
             }
         }
     }

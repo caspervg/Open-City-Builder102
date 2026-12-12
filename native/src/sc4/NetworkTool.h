@@ -610,6 +610,11 @@ public:
     virtual INetworkWorldCache* CreateWorldCache() = 0;
     // cSC4VertexHtConstraintSatisfier: one of the two members at +0x228 / +0x328 (ctor 0x1001bca8c).
     virtual INetworkConstraintSatisfier* CreateConstraintSatisfier() = 0;
+    // The tool is going: the objects CreateWorldCache / CreateConstraintSatisfier made for it are given back (the original's
+    // are inline members freed with the tool). The game's host deletes them; a test host keeps its own.
+    virtual void DestroyToolObjects(INetworkWorldCache* cache, INetworkConstraintSatisfier* a, INetworkConstraintSatisfier* b) {
+        (void)cache; (void)a; (void)b;
+    }
     // &sNetworkTypeInfo + type * 0x180: the network type record.
     virtual const INetworkTypeInfo* NetworkTypeInfo(std::uint32_t networkType) = 0;
     // SL::spRM slot +0x18: the network tuning exemplar's property value (GetOccupantExemplar).

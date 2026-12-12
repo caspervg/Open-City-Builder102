@@ -111,7 +111,7 @@ private:
     mutable ValueMap<std::uint16_t> maxCapacity_;
     mutable DemandView demand_;
 };
-std::map<cSC4GrowthDeveloper*, GrowthView*> g_views;
+std::map<cSC4GrowthDeveloper*, GrowthView*> g_views;   // one per growth developer of the open city (TractDevelopmentCityClosed)
 GrowthView* ViewOf(cSC4GrowthDeveloper* d) {
     if (!d) return nullptr;
     auto it = g_views.find(d);
@@ -640,5 +640,11 @@ void NativeDeclineReport() {
 }
 
 void InstallTractDeveloperHost() { sc4::SetTractDeveloperHost(&g_host); }
+
+// The closing city's growth developers go with it: their views (and the stale developer keys) are dropped.
+void TractDevelopmentCityClosed() {
+    for (auto& [developer, view] : g_views) delete view;
+    g_views.clear();
+}
 
 }  // namespace native

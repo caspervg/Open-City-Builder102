@@ -246,6 +246,10 @@ struct CityHost final : sc4::ICityHost {
     // cSC4City::Shutdown begins with SL::OnCityShutdown (i386 0x0048a4ac: the city's services leave the locator) and the
     // destructor ends with SL::OnCityDestroy (SL::spCity goes).
     void OnCityShuttingDown() override { SL::OnCityShutdown(); }
+    void OnCityComponentsShutDown() override {   // the host's objects of the closed city go with it
+        ForgetLotSerializables();            // the lots' save adapters
+        TractDevelopmentCityClosed();        // the growth developers' views
+    }
     void OnCityDestroyed(cISC4City* city) override {
         SL::OnCityDestroy(city);
         if (g_hostCity == city) g_hostCity = nullptr;

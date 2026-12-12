@@ -88,6 +88,7 @@ public:
     virtual void OnCityCreated() {}
     virtual void OnCityInitialized() {}
     virtual void OnCityShuttingDown() {}
+    virtual void OnCityComponentsShutDown() {}   // port: after the last component shut down (the host lets go of its city objects)
     virtual void OnCityDestroyed(cISC4City* city) { (void)city; }   // the city is going away (its destructor, after Shutdown)
     virtual void OnComponentCreated(CityComponent /*component*/, cIGZUnknown* /*object*/, float /*sizeX*/, float /*sizeZ*/) {}
     // Init / Shutdown of one component (cSC4City::Init / Shutdown). The original calls slot 0x18 / 0x20 of the stored interface

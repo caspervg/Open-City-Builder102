@@ -109,6 +109,12 @@ cSC4NetworkTool::~cSC4NetworkTool() {
         preview_->Release();
         preview_ = nullptr;
     }
+    // The world cache and the two constraint satisfiers are the original's inline members (freed with the tool); the host made
+    // them for the port and takes them back.
+    if (INetworkToolHost* host = GetNetworkToolHost(); host && (worldCache_ || constraintA_ || constraintB_))
+        host->DestroyToolObjects(worldCache_, constraintA_, constraintB_);
+    worldCache_ = nullptr;
+    constraintA_ = constraintB_ = nullptr;
 }
 
 // 0x100186cc2

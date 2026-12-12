@@ -398,6 +398,11 @@ public:
     sc4::INetworkPreview* CreatePreview() override { return new sc4::cSC4NetworkPreview(); }
     sc4::INetworkWorldCache* CreateWorldCache() override { return new sc4::cSC4NetworkWorldCache(); }
     sc4::INetworkConstraintSatisfier* CreateConstraintSatisfier() override { return new ConstraintSatisfier(); }
+    void DestroyToolObjects(sc4::INetworkWorldCache* cache, sc4::INetworkConstraintSatisfier* a, sc4::INetworkConstraintSatisfier* b) override {
+        delete cache;
+        delete a;
+        delete b;
+    }
     // The height solve's terrain and lot calls.
     std::int32_t TerrainVertexIndex(std::int32_t x, std::int32_t z) override { sc4::cSTETerrain* t = Terrain(); return t ? t->GetVertIndex(x, z) : -1; }
     float TerrainMaxAllowedHeight() override { return sc4::cSTETerrain::MaxAllowedHeight(); }
