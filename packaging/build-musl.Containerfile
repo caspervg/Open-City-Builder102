@@ -3,7 +3,7 @@
 FROM docker.io/library/alpine:3.22
 ARG SDL3_TAG=release-3.4.22
 ARG FFMPEG_TAG=n8.1.4
-RUN apk add --no-cache bash wget bzip2 git make cmake samurai pkgconf xxd nasm python3 clang20 lld llvm20 libc++-dev libc++-static \
+RUN apk add --no-cache bash findutils file wget bzip2 git make cmake samurai pkgconf xxd nasm python3 clang20 lld llvm20 libc++-dev libc++-static \
       linux-headers libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxscrnsaver-dev libxfixes-dev libxtst-dev \
       libxkbcommon-dev wayland-dev wayland-protocols libdecor-dev mesa-dev libdrm-dev dbus-dev eudev-dev \
       alsa-lib-dev pulseaudio-dev pipewire-dev ibus-dev \
