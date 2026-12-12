@@ -1,4 +1,4 @@
-// cSC4EffectsManager tests: COM plumbing (the Release-stays-1 quirk, QueryInterface's interface ids, FinalRelease),
+// cSC4EffectsManager tests: COM plumbing (Release counting down, the last one freeing, QueryInterface's interface ids, FinalRelease),
 // the effect registry (name -> description version selection, the (group,type) binding table, the redundant lookup),
 // the visual-effect pool with its new / active / free slot lists, the recycle and retarget rules, the description label
 // started by StopAncilliary, the shake / screen-flash / lighting-tint state, the snowline curve, the effects tick, the
@@ -396,12 +396,21 @@ void TestCom() {
     CHECK(!manager.QueryInterface(0xdeadbeefu, &out));
     CHECK(!manager.QueryInterface(1, nullptr));
 
-    // The Release quirk: success is reported, the counter does not move.
-    CHECK(manager.Release() == 1);
-    CHECK(manager.RefCount() == 4);
-    CHECK(manager.AddRef() == 5);
-    CHECK(manager.Release() == 1);
-    CHECK(manager.RefCount() == 5);
+    // Release counts down (phase 9.5: the original's never moved, so no effects manager was ever freed).
+    CHECK(manager.Release() == 3);
+    CHECK(manager.RefCount() == 3);
+    CHECK(manager.AddRef() == 4);
+    CHECK(manager.Release() == 3);
+    CHECK(manager.RefCount() == 3);
+
+    // The last release of a heap manager runs FinalRelease (Shutdown + delete; ASan watches the delete).
+    {
+        auto* counted = new cSC4EffectsManager();
+        counted->SetHost(&host);
+        CHECK(counted->AddRef() == 1 && counted->AddRef() == 2);
+        CHECK(counted->Release() == 1);
+        CHECK(counted->Release() == 0);
+    }
 
     // FinalRelease on a heap object: Shutdown + delete (ASan watches the delete).
     auto* heap = new cSC4EffectsManager();
@@ -415,6 +424,7 @@ void TestRegistry() {
     FakeHost host;
     SetEffectsManagerHost(&host);
     cSC4EffectsManager manager;
+    manager.AddRef();   // the owner's reference (a stack manager must never be released to zero)
     manager.SetHost(&host);
 
     manager.BeginCollection();
@@ -522,6 +532,7 @@ void TestPoolAndRecycle() {
     FakeHost host;
     SetEffectsManagerHost(&host);
     cSC4EffectsManager manager;
+    manager.AddRef();   // the owner's reference (a stack manager must never be released to zero)
     manager.SetHost(&host);
 
     manager.BeginCollection();
@@ -593,6 +604,7 @@ void TestAncilliaryAndLights() {
     FakeHost host;
     SetEffectsManagerHost(&host);
     cSC4EffectsManager manager;
+    manager.AddRef();   // the owner's reference (a stack manager must never be released to zero)
     manager.SetHost(&host);
 
     cSC4ShakeDescription shake;
@@ -701,6 +713,7 @@ void TestSnowline() {
     FakeHost host;
     SetEffectsManagerHost(&host);
     cSC4EffectsManager manager;
+    manager.AddRef();   // the owner's reference (a stack manager must never be released to zero)
     manager.SetHost(&host);
 
     CHECK(manager.SnowlineEffectId() == -1);
@@ -771,6 +784,7 @@ void TestInitShutdownAndTick() {
     host.makeWeather = true;
     SetEffectsManagerHost(&host);
     cSC4EffectsManager manager;
+    manager.AddRef();   // the owner's reference (a stack manager must never be released to zero)
     manager.SetHost(&host);
 
     CHECK(manager.Init());
@@ -901,6 +915,7 @@ void TestParticlePool() {
     FakeParticlesTerrain terrain;
     SetParticlesTerrain(&terrain);          // cSC4ParticlesEffect::Init dereferences the terrain host
     cSC4EffectsManager manager;
+    manager.AddRef();   // the owner's reference (a stack manager must never be released to zero)
     manager.SetHost(&host);
     CHECK(manager.Init());
 
@@ -1011,6 +1026,7 @@ void TestUpdateDrawOrder() {
     host.drawContext = &draw;
     host.hiddenFromX = 500.0f;
     cSC4EffectsManager manager;
+    manager.AddRef();   // the owner's reference (a stack manager must never be released to zero)
     manager.SetHost(&host);
     CHECK(manager.Init());
 
@@ -1117,6 +1133,7 @@ void TestDuplicateBindings() {
     FakeHost host;
     SetEffectsManagerHost(&host);
     cSC4EffectsManager manager;
+    manager.AddRef();   // the owner's reference (a stack manager must never be released to zero)
     manager.SetHost(&host);
 
     manager.BeginCollection();
@@ -1141,6 +1158,7 @@ void TestParseEffectsFiles() {
     FakeHost host;
     SetEffectsManagerHost(&host);
     cSC4EffectsManager manager;
+    manager.AddRef();   // the owner's reference (a stack manager must never be released to zero)
     manager.SetHost(&host);
 
     manager.ParseEffectsFiles();                  // no parser yet
@@ -1177,6 +1195,7 @@ void TestCreateEffectCommand() {
     FakeHost host;
     SetEffectsManagerHost(&host);
     cSC4EffectsManager manager;
+    manager.AddRef();   // the owner's reference (a stack manager must never be released to zero)
     manager.SetHost(&host);
     manager.BeginCollection();
     cSC4EffectDescription spark;
@@ -1251,6 +1270,7 @@ void TestRegionGlobalEffectPipeline() {
     FakeHost host;
     SetEffectsManagerHost(&host);
     cSC4EffectsManager manager;
+    manager.AddRef();   // the owner's reference (a stack manager must never be released to zero)
     manager.SetHost(&host);
     manager.BeginCollection();
     cSC4EffectDescription global;
@@ -1301,6 +1321,7 @@ void TestMessageTriggerEffect() {
     host.altitude = 250.0f;
     SetEffectsManagerHost(&host);
     cSC4EffectsManager manager;
+    manager.AddRef();   // the owner's reference (a stack manager must never be released to zero)
     manager.SetHost(&host);
     CHECK(manager.Init());
     manager.BeginCollection();
@@ -1341,6 +1362,7 @@ void TestPlainParticlesGetDescription() {
     FakeParticlesTerrain terrain;
     SetParticlesTerrain(&terrain);          // cSC4ParticlesEffect::Init dereferences the terrain host
     cSC4EffectsManager manager;
+    manager.AddRef();   // the owner's reference (a stack manager must never be released to zero)
     manager.SetHost(&host);
     CHECK(manager.Init());
     manager.BeginCollection();
@@ -1398,6 +1420,7 @@ void TestScreenFlashDraw() {
     FakeHost host;
     SetEffectsManagerHost(&host);
     cSC4EffectsManager manager;
+    manager.AddRef();   // the owner's reference (a stack manager must never be released to zero)
     manager.SetHost(&host);
     manager.DoZoomChanged(4);
 
@@ -1454,6 +1477,7 @@ void TestRenderPropertiesChanged() {
     host.unitsPerViewport = 2.0f;
     SetEffectsManagerHost(&host);
     cSC4EffectsManager manager;
+    manager.AddRef();   // the owner's reference (a stack manager must never be released to zero)
     manager.SetHost(&host);
     CHECK(manager.Init());
     manager.BeginCollection();

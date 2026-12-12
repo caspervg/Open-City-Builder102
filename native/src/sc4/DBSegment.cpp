@@ -2,6 +2,7 @@
 #include <cstdlib>
 
 #include "sc4/DBSegment.h"
+#include "platform/LiveCount.h"
 
 #include "platform/DetTrace.h"
 #include "platform/SimProfile.h"
@@ -301,9 +302,9 @@ bool cSC4DBSegmentOStream::SetVoid(const void* source, std::uint32_t byteCount) 
 // =============================================================================================
 // cSC4COMSerializer
 // =============================================================================================
-cSC4COMSerializer::cSC4COMSerializer(ISerializableFactory* factory) : factory_(factory) { Reset(); }
+cSC4COMSerializer::cSC4COMSerializer(ISerializableFactory* factory) : factory_(factory) { OCB_LIVE_INC("cSC4COMSerializer"); Reset(); }
 
-cSC4COMSerializer::~cSC4COMSerializer() { Close(); }
+cSC4COMSerializer::~cSC4COMSerializer() { OCB_LIVE_DEC("cSC4COMSerializer"); Close(); }
 
 bool cSC4COMSerializer::QueryInterface(std::uint32_t iid, void** out) {
     if (iid == kGZIID_cISC4COMSerializer || iid == kGZIID_cIGZUnknown) {
@@ -716,12 +717,13 @@ bool cSC4COMSerializer::SaveClassObjects() {
 // cSC4DBSegment
 // =============================================================================================
 cSC4DBSegment::cSC4DBSegment() {
+    OCB_LIVE_INC("cSC4DBSegment");
     auto* serializer = new cSC4COMSerializer(SerializableFactory());
     serializer_ = serializer;
     messageServer_ = DBSegmentMessageServer();
 }
 
-cSC4DBSegment::~cSC4DBSegment() { Close(); }
+cSC4DBSegment::~cSC4DBSegment() { OCB_LIVE_DEC("cSC4DBSegment"); Close(); }
 
 bool cSC4DBSegment::QueryInterface(std::uint32_t iid, void** out) {
     if (iid == kGZIID_cIGZPersistDBSegment) {

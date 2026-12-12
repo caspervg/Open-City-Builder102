@@ -96,11 +96,19 @@ bool MarchTerrain(sc4::cSTETerrain* terrain, const cS3DVector3& origin, const cS
     return true;
 }
 
-// The window's IRenderer3D seam over the recovered renderer.
+void ForgetCityRender(sc4::cSC43DRender* render);   // below: the borrowed pointers to a renderer that is going away
+
+// The window's IRenderer3D seam over the recovered renderer. It takes over the reference the renderer was made with: the view
+// holds the adapter (+0x188) and releases it at its Shutdown, which frees the city's renderer (and the terrain, lighting and
+// effects it holds), as the original's view releases its one reference to the renderer.
 class RendererAdapter final : public sc4::IRenderer3D {
 public:
-    RendererAdapter(sc4::cSC43DRender* render, sc4::cSC4CameraControl* control, gd::cIGZGDriver* driver, gz::cIGZDrawContext* screen) : render_(render), control_(control), driver_(driver), screen_(screen) { render_->AddRef(); }
-    ~RendererAdapter() override { render_->Release(); }
+    RendererAdapter(sc4::cSC43DRender* render, sc4::cSC4CameraControl* control, gd::cIGZGDriver* driver, gz::cIGZDrawContext* screen) : render_(render), control_(control), driver_(driver), screen_(screen) {}
+    ~RendererAdapter() override {
+        ForgetCityRender(render_);
+        const std::uint32_t left = render_->Release();
+        if (std::getenv("SC4_LEAKDEBUG")) std::printf("city view: renderer released, %u references left\n", left);
+    }
 
     bool QueryInterface(std::uint32_t iid, void** out) override { return render_->QueryInterface(iid, out); }
     std::uint32_t AddRef() override { return ++refs_; }
@@ -424,6 +432,11 @@ struct CityRenderTarget {
     bool renderOk = false;
 } g_target;
 CameraHost& TheCameraHost() { static CameraHost host; return host; }
+
+void ForgetCityRender(sc4::cSC43DRender* render) {
+    if (g_cityRender == render) g_cityRender = nullptr;
+    if (TheCameraHost().render == render) TheCameraHost().render = nullptr;
+}
 
 sc4::cSTETerrain* CityTerrainOf(cISC4City* cityInterface) {
     auto* city = dynamic_cast<sc4::cSC4City*>(cityInterface);

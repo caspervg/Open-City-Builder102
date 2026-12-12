@@ -2,6 +2,7 @@
 // quirks). Every function below carries its original address; functions whose body could not be completed are marked
 // PARTIAL / SKIPPED in the same comment and in notes/ledger_pending/cSC4EffectsManager.txt.
 #include "sc4/EffectsManager.h"
+#include "platform/LiveCount.h"
 #include "sc4/RenderProperties.h"
 #include "sc4/OccupantManager.h"
 #include "sc4/SCPropertyHelp.h"
@@ -74,7 +75,7 @@ void SetEffectsManager(cSC4EffectsManager* manager) { g_effectsManager = manager
 // @ 0x1005dad3e. The original constructs cSC4EffectMaps at +0x18 and cSC4EffectsCollection at +0xd0, assigns the six
 // vtables, and initialises the registry / pool / flash / tint / snowline fields; the port's member initialisers do the
 // same (see the field map in the header).
-cSC4EffectsManager::cSC4EffectsManager() : host_(EffectsManagerHost()) {}
+cSC4EffectsManager::cSC4EffectsManager() : host_(EffectsManagerHost()) { OCB_LIVE_INC("cSC4EffectsManager"); }
 
 void cSC4EffectsManager::ManagerLink::AddRef() { owner_->AddRef(); }
 void cSC4EffectsManager::ManagerLink::Release() { owner_->Release(); }
@@ -86,6 +87,7 @@ void cSC4EffectsManager::ManagerLink::StopAncilliary(cSC4VisualEffect* effect) {
 // resource and the parser and lets the containers release the effects. It does NOT release the effect maps at +0x1060
 // nor the atmospheric / water effects at +0x1050 / +0x1058 (Shutdown does), and it does not stop the timer.
 cSC4EffectsManager::~cSC4EffectsManager() {
+    OCB_LIVE_DEC("cSC4EffectsManager");
     if (vertexBufferExtension_) {
         vertexBufferExtension_->Release();
         vertexBufferExtension_ = nullptr;
@@ -134,9 +136,16 @@ bool cSC4EffectsManager::QueryInterface(std::uint32_t iid, void** out) {
 // @ 0x1005dd6ce: only bumps the counter (the original does not return the value; GZCOM ignores it).
 std::uint32_t cSC4EffectsManager::AddRef() { return ++refCount_; }
 
-// @ 0x1005dd746: a quirk — Release never decrements anything and always reports success. The GZCOM framework therefore
-// destroys the manager through FinalRelease, not through the last Release.
-std::uint32_t cSC4EffectsManager::Release() { return 1; }
+// @ 0x1005dd746 (Windows 0x008cd450): the original's Release never decrements and always answers 1, and nothing calls
+// FinalRelease (its only reference is the vtable's slot 0x2c), so every effects manager (each city's, each region screen's) and
+// the effects, terrain and model resources it holds stayed allocated: the city-switch memory growth. Phase 9.5: counted like
+// the other components; the last release runs FinalRelease (Shutdown, then delete). Nothing the game shows changes.
+std::uint32_t cSC4EffectsManager::Release() {
+    if (refCount_ > 1) return --refCount_;
+    refCount_ = 0;
+    FinalRelease();
+    return 0;
+}
 
 // @ 0x1005dd78e: vslot 0x20 (Shutdown) followed by vslot 0x60 (the deleting destructor).
 void cSC4EffectsManager::FinalRelease() {

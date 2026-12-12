@@ -55,6 +55,7 @@
 #include <vector>
 
 #include "gz/cIGZPersistDBSegment.h"
+#include "platform/LiveCount.h"
 #include "gz/cIGZSerializable.h"
 #include "rz/cRZString.h"
 
@@ -602,7 +603,7 @@ public:
 
 class cSTETerrain : public cIGZSerializable {
 public:
-    virtual ~cSTETerrain() = default;   // Release deletes through the virtual deleting destructor, as the original
+    virtual ~cSTETerrain() { OCB_LIVE_DEC("cSTETerrain"); }   // Release deletes through the virtual deleting destructor, as the original
     struct Vertex {
         float altitude = 0;
         float normal[3] = {0, 0, 0};
@@ -625,7 +626,7 @@ public:
     // here) and its destructor (0x1007372a8) calls Shutdown and frees the three blocks. The port keeps both
     // implicit: a user-defined destructor would make every translation unit that includes this header call
     // into cSTETerrain.cpp, and the owner (the city / the view) calls Shutdown explicitly instead.
-    cSTETerrain() = default;
+    cSTETerrain() { OCB_LIVE_INC("cSTETerrain"); }
 
     // ---- COM identity (vtable groups at +0x0 / +0x8 / +0x10) --------------------------------
     bool QueryInterface(std::uint32_t iid, void** out) override;      // 0x10073aa92

@@ -216,6 +216,18 @@ cSC4ModelMaker::~cSC4ModelMaker() {
             dynamicTexture_[i] = nullptr;
         }
     }
+    // Port: a model maker read from a save and never initialized (the native view builds its own and drops the saved one;
+    // the original's view adopts the saved one, so its Shutdown always releases these) gives back what Read took.
+    if (!initialized_) {
+        release(terrain_);
+        release(buildingDevelopment_);
+        release(lotManager_);
+        release(occupantManager_);
+        if (renderer_) {
+            renderer_->Release();
+            renderer_ = nullptr;
+        }
+    }
 }
 
 bool cSC4ModelMaker::QueryInterface(std::uint32_t iid, void** out) {

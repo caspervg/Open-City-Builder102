@@ -1,5 +1,10 @@
 #include <cstdio>
 #include <cstdlib>
+#if defined(__GLIBC__)
+#include <execinfo.h>
+#else
+static inline int backtrace(void**, int) { return 0; }
+#endif
 
 #include "sc4/cSTETerrain.h"
 
@@ -647,9 +652,24 @@ bool cSTETerrain::QueryInterface(std::uint32_t iid, void** out) {
     return true;
 }
 
-std::uint32_t cSTETerrain::AddRef() { return ++refCount_; }
+namespace {
+// SC4_TERRAINREFS: every AddRef / Release with the count after it and the caller's return address (symbolized afterwards with
+// addr2line against the binary's load address the crash log prints), to find a reference nobody gives back.
+bool TerrainRefTrace() { static const bool on = std::getenv("SC4_TERRAINREFS") != nullptr; return on; }
+}  // namespace
+
+std::uint32_t cSTETerrain::AddRef() {
+    if (TerrainRefTrace()) {
+        void* frames[4] = {};
+        const int n = backtrace(frames, 4);
+        std::fprintf(stderr, "terrainref %p +1 -> %u from %p %p %p\n", static_cast<void*>(this), refCount_ + 1, n > 1 ? frames[1] : nullptr,
+                     n > 2 ? frames[2] : nullptr, n > 3 ? frames[3] : nullptr);
+    }
+    return ++refCount_;
+}
 
 std::uint32_t cSTETerrain::Release() {
+    if (TerrainRefTrace()) std::fprintf(stderr, "terrainref %p -1 -> %u from %p\n", static_cast<void*>(this), refCount_ <= 1 ? 0u : refCount_ - 1, __builtin_return_address(0));
     if (refCount_ <= 1) {
         delete this;   // the original calls its deleting destructor (vslot 0x2e0)
         return 0;

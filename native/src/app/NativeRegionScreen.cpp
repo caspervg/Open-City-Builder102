@@ -231,7 +231,8 @@ private:
         if (!render_) return;
         sc4::cSC43DRender* render = render_;
         render_ = nullptr;
-        render->Release();
+        const std::uint32_t left = render->Release();
+        if (std::getenv("SC4_REGIONDEBUG")) std::printf("region: renderer released, %u references left\n", left);
     }
     sc4::cSC43DRender* render_ = nullptr;
 };

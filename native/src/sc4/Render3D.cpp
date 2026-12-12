@@ -5,6 +5,13 @@
 // and the quad-grid rebuild (0x10076113a..0x1007657c6). DoMessage (0x100762b36) is ported but for the backing-store
 // switch; UpdateVisibleTerrainMetrics (0x1007630ca) and picking are ported too.
 #include "sc4/WinAnimationRecorder.h"
+#include "platform/LiveCount.h"
+#if defined(__GLIBC__)
+#include <execinfo.h>
+static inline int RenderRefBacktrace(void** f, int n) { return backtrace(f, n); }
+#else
+static inline int RenderRefBacktrace(void**, int) { return 0; }
+#endif
 #include "gz/GimexFactory.h"
 #include "sc4/TexUtil.h"
 #include "sc4/Render3D.h"
@@ -159,6 +166,8 @@ void SetRender3DHost(IRender3DHost* host) { cSC43DRender::SetHost(host); }
 // cSC43DRender: construction / destruction / COM
 // ---------------------------------------------------------------------------------------------
 cSC43DRender::cSC43DRender() {
+    OCB_LIVE_INC("cSC43DRender");
+    if (std::getenv("SC4_LEAKDEBUG")) std::printf("leak: renderer %p made from %p\n", static_cast<void*>(this), __builtin_return_address(0));
     // The constructor always allocates the view utilities and the draw context (0x1007603a2 / 0x1007603b6); the quad
     // grid comes from Init.
     viewUtilities_ = new SC4ViewUtilities();
@@ -174,6 +183,8 @@ cSC43DRender::cSC43DRender() {
 }
 
 cSC43DRender::~cSC43DRender() {
+    OCB_LIVE_DEC("cSC43DRender");
+    if (std::getenv("SC4_LEAKDEBUG")) std::printf("leak: renderer %p deleted\n", static_cast<void*>(this));
     Shutdown();
     delete viewUtilities_;
     viewUtilities_ = nullptr;
@@ -227,9 +238,24 @@ bool cSC43DRender::QueryInterface(std::uint32_t iid, void** out) {
     return true;
 }
 
-std::uint32_t cSC43DRender::AddRef() { return ++refCountPrimary_; }
+namespace {
+// SC4_RENDERREFS: every AddRef / Release with the count after it and the calling frames (symbolized afterwards; SC4_NOASLR).
+bool RenderRefTrace() { static const bool on = std::getenv("SC4_RENDERREFS") != nullptr; return on; }
+void TraceRenderRef(const void* self, const char* op, std::uint32_t after) {
+    void* frames[5] = {};
+    const int n = RenderRefBacktrace(frames, 5);
+    std::printf("renderref %p %s -> %u from %p %p %p %p\n", self, op, after, n > 1 ? frames[1] : nullptr, n > 2 ? frames[2] : nullptr,
+                n > 3 ? frames[3] : nullptr, n > 4 ? frames[4] : nullptr);
+}
+}  // namespace
+
+std::uint32_t cSC43DRender::AddRef() {
+    if (RenderRefTrace()) TraceRenderRef(this, "+1", refCountPrimary_ + 1);
+    return ++refCountPrimary_;
+}
 
 std::uint32_t cSC43DRender::Release() {
+    if (RenderRefTrace()) TraceRenderRef(this, "-1", refCountPrimary_ < 2 ? 0u : refCountPrimary_ - 1);
     // 0x10075fe36: below 2 the original calls Shutdown (vslot 0x20) and then the deleting destructor (vslot 0x260),
     // so the last release frees the object. Heap-allocate a renderer before releasing it to zero (AGENT_RULES: COM
     // objects must not be stack-allocated when a test releases them for real).

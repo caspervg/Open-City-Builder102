@@ -18,6 +18,9 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#if defined(__GLIBC__)
+#include <malloc.h>
+#endif
 #include <cstdlib>
 #include <cstring>
 #include <strings.h>
@@ -3381,6 +3384,12 @@ int RunScenario(const std::string& path) {
             std::string label;
             words >> label;
             std::printf("live: %s rss_mb=%ld", label.empty() ? "-" : label.c_str(), resident * 4 / 1024);
+#if defined(__GLIBC__)
+            {   // the heap's bytes in use (small blocks + mmapped ones): flat while the RSS grows = freed pages the allocator keeps
+                const struct mallinfo2 heap = mallinfo2();
+                std::printf(" heap_mb=%zu mmap_mb=%zu", heap.uordblks / (1024 * 1024), heap.hblkhd / (1024 * 1024));
+            }
+#endif
             for (const auto& entry : platform::LiveCountSnapshot()) std::printf(" %s=%ld", entry.first.c_str(), entry.second);
             std::printf("\n");
             std::fflush(stdout);
