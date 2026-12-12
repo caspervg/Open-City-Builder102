@@ -6,7 +6,7 @@ ARG LLVM=20
 ARG SDL3_TAG=release-3.4.22
 ARG FFMPEG_TAG=n8.1.4
 ENV DEBIAN_FRONTEND=noninteractive
-RUN apt-get update -q && apt-get install -y -q --no-install-recommends ca-certificates wget gnupg lsb-release software-properties-common \
+RUN apt-get update -q && apt-get install -y -q --no-install-recommends ca-certificates wget bzip2 gnupg lsb-release software-properties-common \
       git make cmake ninja-build pkg-config xxd nasm python3 \
       libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev libxkbcommon-dev \
       libwayland-dev wayland-protocols libdecor-0-dev libegl-dev libgl-dev libgles-dev libdrm-dev libgbm-dev libdbus-1-dev libudev-dev \
@@ -21,6 +21,11 @@ RUN git clone -q --depth 1 --branch ${SDL3_TAG} https://github.com/libsdl-org/SD
       -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_STATIC_PIC=ON -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF -DSDL_INSTALL_TESTS=OFF \
       -DSDL_X11=ON -DSDL_WAYLAND=ON -DSDL_WAYLAND_LIBDECOR=ON -DSDL_PIPEWIRE=ON -DSDL_PULSEAUDIO=ON -DSDL_ALSA=ON -DSDL_IBUS=ON \
  && cmake --build /src/SDL/build -j 8 && cmake --install /src/SDL/build && rm -rf /src/SDL
+# mpg123 as a static library (Ubuntu's package has only the shared one)
+ARG MPG123_VERSION=1.34.1
+RUN wget -qO /tmp/mpg123.tar.bz2 https://www.mpg123.de/download/mpg123-${MPG123_VERSION}.tar.bz2 && mkdir -p /src && tar -C /src -xjf /tmp/mpg123.tar.bz2 \
+ && cd /src/mpg123-${MPG123_VERSION} && CC=clang ./configure --prefix=/opt/deps --disable-shared --enable-static --with-pic --disable-components --enable-libmpg123 >/dev/null \
+ && make -j8 >/dev/null && make install >/dev/null && cd / && rm -rf /src/mpg123-* /tmp/mpg123.tar.bz2
 RUN git clone -q --depth 1 --branch ${FFMPEG_TAG} https://github.com/FFmpeg/FFmpeg.git /src/ffmpeg && cd /src/ffmpeg \
  && ./configure --prefix=/opt/deps --cc=clang --disable-everything --disable-autodetect --disable-programs --disable-doc \
       --disable-network --disable-shared --enable-static --enable-pic --disable-avdevice --disable-avfilter \
