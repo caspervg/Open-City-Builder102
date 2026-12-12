@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "audio/FreshPlayer.h"
+#include "audio/FreshCellPlayer.h"
 #include "app/NativeCity.h"
 #include "app/NativeCitySystems.h"
 #include "app/NativeLotConstruction.h"
@@ -426,8 +427,9 @@ void NativeAmbienceReport() {
             }
         }
     }
-    std::printf("ambience: layers %zu scores %zu active %zu playing %zu cells busy %zu playing %zu\n", manager->LayerCount(), scores, active,
-                playing, cells, cellsPlaying);
+    // started: every cell sound started this session (a cell may finish between two reports)
+    std::printf("ambience: layers %zu scores %zu active %zu playing %zu cells busy %zu playing %zu started %d\n", manager->LayerCount(),
+                scores, active, playing, cells, cellsPlaying, int(cFreshCellPlayer::SoundsLoadedCount()));
 }
 
 }  // namespace native

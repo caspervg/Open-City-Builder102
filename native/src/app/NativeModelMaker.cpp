@@ -1,3 +1,4 @@
+#include "platform/LiveCount.h"
 #include "platform/SimClock.h"
 #include "platform/SimProfile.h"
 #include "app/NativeWinMgr.h"
@@ -131,6 +132,7 @@ const TextureBinding* TextureRecord(std::uint32_t group, std::uint32_t instance)
     }
     platform::SimProfileScope lap("model texture: upload");
     const std::uint32_t id = g_driver->CreateTexture(4, static_cast<std::uint32_t>(w), static_cast<std::uint32_t>(h), 1, 1);
+    OCB_LIVE_INC("gltex_cached");   // a keyed cache's texture: the leak kits judge gltex less these
     g_driver->LoadTextureLevel(id, 0, 0, 0, static_cast<std::uint32_t>(w), static_cast<std::uint32_t>(h), 3, 1, static_cast<std::uint32_t>(w), rgba.data());
     static const char* only = std::getenv("SC4_GDONLYTEX");   // debug: draw only the meshes of this FSH instance
     if (only && std::strtoul(only, nullptr, 16) == instance) gd::cGLGDriver::SetDebugOnlyTexture(id);
@@ -174,7 +176,10 @@ const TextureBinding* TintedTextureRecord(std::uint32_t instance, std::uint32_t 
     for (std::size_t p = 0; p + 3 < rgba.size(); p += 4)
         for (int c = 0; c < 3; ++c) rgba[p + c] = static_cast<std::uint8_t>((rgba[p + c] * tint[c] + 128) >> 8);
     for (std::size_t p = 0; p + 3 < rgba.size(); p += 4) std::swap(rgba[p], rgba[p + 2]);   // RGBA -> BGRA
-    if (t.binding.id == 0) t.binding.id = g_driver->CreateTexture(4, static_cast<std::uint32_t>(t.w), static_cast<std::uint32_t>(t.h), 1, 1);
+    if (t.binding.id == 0) {
+        t.binding.id = g_driver->CreateTexture(4, static_cast<std::uint32_t>(t.w), static_cast<std::uint32_t>(t.h), 1, 1);
+        OCB_LIVE_INC("gltex_cached");
+    }
     g_driver->LoadTextureLevel(t.binding.id, 0, 0, 0, static_cast<std::uint32_t>(t.w), static_cast<std::uint32_t>(t.h), 3, 1,
                                static_cast<std::uint32_t>(t.w), rgba.data());
     t.binding.width = t.w;
@@ -207,6 +212,7 @@ const sc4::CellTextureBinding* LotTextureBinding(std::uint32_t instance) {
                     if (rgba[p + 3] != 0xff) slot->binding.hasAlpha = true;
                 }
                 const std::uint32_t id = g_driver->CreateTexture(4, static_cast<std::uint32_t>(w), static_cast<std::uint32_t>(h), 1, 1);
+                OCB_LIVE_INC("gltex_cached");   // a keyed cache's texture: the leak kits judge gltex less these
                 g_driver->LoadTextureLevel(id, 0, 0, 0, static_cast<std::uint32_t>(w), static_cast<std::uint32_t>(h), 3, 1, static_cast<std::uint32_t>(w), rgba.data());
                 slot->ids.push_back(id);
             }
@@ -233,6 +239,7 @@ const std::vector<std::uint32_t>& FrameTextureIds(std::uint32_t group, std::uint
         if (!file.DecodeRgba8(i, rgba, w, h)) continue;
         for (std::size_t p = 0; p + 3 < rgba.size(); p += 4) std::swap(rgba[p], rgba[p + 2]);   // RGBA -> BGRA
         const std::uint32_t id = g_driver->CreateTexture(4, static_cast<std::uint32_t>(w), static_cast<std::uint32_t>(h), 1, 1);
+        OCB_LIVE_INC("gltex_cached");   // a keyed cache's texture: the leak kits judge gltex less these
         g_driver->LoadTextureLevel(id, 0, 0, 0, static_cast<std::uint32_t>(w), static_cast<std::uint32_t>(h), 3, 1, static_cast<std::uint32_t>(w), rgba.data());
         ids.push_back(id);
     }
@@ -1094,6 +1101,7 @@ const std::vector<std::uint32_t>* NativeFshFrameTextures(std::uint32_t group, st
                 if (!file.DecodeRgba8(i, rgba, w, h)) { slot->clear(); break; }   // a page index must stay its frame index
                 for (std::size_t p = 0; p + 3 < rgba.size(); p += 4) std::swap(rgba[p], rgba[p + 2]);   // RGBA -> BGRA
                 const std::uint32_t id = g_driver->CreateTexture(4, static_cast<std::uint32_t>(w), static_cast<std::uint32_t>(h), 1, 1);
+                OCB_LIVE_INC("gltex_cached");   // a keyed cache's texture: the leak kits judge gltex less these
                 g_driver->LoadTextureLevel(id, 0, 0, 0, static_cast<std::uint32_t>(w), static_cast<std::uint32_t>(h), 3, 1, static_cast<std::uint32_t>(w), rgba.data());
                 slot->push_back(id);
             }
