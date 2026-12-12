@@ -15,8 +15,8 @@ rm -rf "$OUT"; mkdir -p "$OUT"
 
 # the launcher for one runtime id into $OUT/DIR (the SDK container restores from nuget.org; its output is owned by the user)
 publish_launcher() {
-  taskset -c "$CPUS" nice -n 10 podman run --rm -v "$R/launcher:/src:ro" -v "$OUT:/out" $SDK bash -c '
-    cp -r /src /tmp/launcher && rm -rf /tmp/launcher/bin /tmp/launcher/obj && cd /tmp/launcher &&
+  taskset -c "$CPUS" nice -n 10 podman run --rm -v "$R/launcher:/src:ro" -v "$R/art:/art:ro" -v "$OUT:/out" $SDK bash -c '
+    cp -r /src /tmp/launcher && cp -r /art /tmp/art && rm -rf /tmp/launcher/bin /tmp/launcher/obj && cd /tmp/launcher &&
     DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 dotnet publish -c Release -r '"$1"' --self-contained -v q -p:PublishSingleFile=true \
       -p:VersionPrefix='"$V"' -p:DebugType=none -p:TreatWarningsAsErrors=true -o /out/'"$2"' > /tmp/publish.log 2>&1 || { tail -20 /tmp/publish.log; exit 1; }'
 }
