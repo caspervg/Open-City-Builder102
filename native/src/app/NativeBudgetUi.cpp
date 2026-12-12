@@ -178,7 +178,7 @@ private:
 class BudgetWindow final : public sc4::IBudgetUIWindow {
 public:
     explicit BudgetWindow(sc4::cSC4BudgetUIWinProc* proc) : proc_(proc) { proc_->AddRef(); }
-    ~BudgetWindow() { proc_->Shutdown(); }
+    ~BudgetWindow();   // below g_window: drops the proc's reference taken here and the module's pointer
     bool QueryInterface(std::uint32_t iid, void** out) override { return proc_->QueryInterface(iid, out); }
     std::uint32_t AddRef() override { return ++refs_; }
     std::uint32_t Release() override {
@@ -199,6 +199,11 @@ private:
 };
 
 BudgetWindow* g_window = nullptr;
+BudgetWindow::~BudgetWindow() {
+    proc_->Shutdown();
+    proc_->Release();   // the constructor's reference
+    if (g_window == this) g_window = nullptr;
+}
 
 // The department budget dialog's services (sc4::ISubBudgetWindowHost): the controls the original made through RZ::WCM()
 // (cGZWinCtrlMgr::CreateLabel / CreateSlider / CreateButton, Mac i386 0x0016a49a / 0x0016a8be / 0x0016a18c), made here

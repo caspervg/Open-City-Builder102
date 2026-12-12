@@ -320,6 +320,8 @@ bool cSC4LightingManager::Init() {
     const LightingTunables& tunables = LightingManagerTunables();
     if (!tunables.testEnvironmentMap) {
         if (host_) {
+            for (ILightingColorMap*& map : colorMaps_)   // a second Init (InitCityLighting again) replaces the maps it made
+                if (map) { map->Release(); map = nullptr; }
             colorMaps_[0] = host_->CreateColorMap(kLightingColorMap0);
             colorMaps_[1] = host_->CreateColorMap(kLightingColorMap1);
             colorMaps_[2] = host_->CreateColorMap(kLightingColorMap2);

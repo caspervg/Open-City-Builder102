@@ -30,7 +30,10 @@ class OverlayObject final : public cISC4ViewObject3D {
 public:
     bool QueryInterface(std::uint32_t, void**) override { return false; }
     std::uint32_t AddRef() override { return ++refs_; }
-    std::uint32_t Release() override { return --refs_; }
+    std::uint32_t Release() override {   // made with new for the renderer, which releases it with its view-object lists
+        if (--refs_ == 0) { delete this; return 0; }
+        return refs_;
+    }
 
     void DrawViewObject(SC4DrawContext& context) override {
         if (!g_terrain) return;

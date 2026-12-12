@@ -215,7 +215,8 @@ cIGZSerializable* CreateCityProbeSerializable(std::uint32_t classId) {
         case 0x0990c38a:   // cSC4Demolition(IDemolitionHost*)
             return WrapPlain(new cSC4Demolition(gzcom::GetSimHosts().demolition ? gzcom::GetSimHosts().demolition : CityProbeDemolitionHost()));
         case 0x8990c09a:   // cSC4CrimeSimulator(ICrimeHost*, CrimeTypeRegistry*)
-            return WrapPlain(new cSC4CrimeSimulator(CityProbeCrimeHost(), new CrimeTypeRegistry()));
+            static CrimeTypeRegistry registry;   // one static, as the original's
+            return WrapPlain(new cSC4CrimeSimulator(CityProbeCrimeHost(), &registry));
         case 0x8990be7a:   // cSC4BuildingDevelopmentSimulator
             return WrapPlain(new cSC4BuildingDevelopmentSimulator());
         case 0xa990bd10:   // cSC4PropManager

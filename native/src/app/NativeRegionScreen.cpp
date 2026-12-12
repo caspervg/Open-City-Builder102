@@ -407,9 +407,7 @@ public:
     // new cSC4TiledScrollingCanvas, then SL::spRenderer vslots 0x100 / 0x108 / 0xa0 (GOG Windows 0x80 / 0x84 / 0x50):
     // AddViewObject(canvas, 0, 1000), RemoveViewObject(canvas), ForceFullRedraw.
     sc4::ITiledScrollingCanvas* CreateTiledScrollingCanvas() override {
-        auto* canvas = new sc4::cSC4TiledScrollingCanvas();
-        canvas->AddRef();
-        return canvas;
+        return new sc4::cSC4TiledScrollingCanvas();   // no reference: cSC4WinRegionView::Init takes the one it releases
     }
     void AddRenderLayer(sc4::ITiledScrollingCanvas* canvas) override {
         if (sc4::cSC43DRender* render = g_renderer.Render())

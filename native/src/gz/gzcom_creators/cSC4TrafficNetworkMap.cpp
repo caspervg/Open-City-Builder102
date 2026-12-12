@@ -6,6 +6,10 @@
 
 namespace gzcom {
 
-void* GZCOM_CreatecSC4TrafficNetworkMap() { return static_cast<void*>(new sc4::cSC4TrafficNetworkMap(nullptr)); }
+void* GZCOM_CreatecSC4TrafficNetworkMap() {
+    auto* map = new sc4::cSC4TrafficNetworkMap(nullptr);
+    map->DropConstructionReference();   // the factory takes the creation reference (Factory::CreateSerializable AddRefs)
+    return static_cast<void*>(map);
+}
 
 }  // namespace gzcom

@@ -470,6 +470,7 @@ public:
         return platform::ClockMicroseconds();
     }
     IConstructionResources* CreateConstructionResources() override { return new ConstructionResources(); }
+    void DestroyConstructionResources(IConstructionResources* resources) override { delete resources; }
     float DemandChannelSupply(std::uint32_t type) override {
         cSC4DemandSimulator* demand = CityComponent<cSC4DemandSimulator>(sc4::CityComponent::DemandSimulator, kGZCLSID_cSC4DemandSimulator);
         cSC4Demand* channel = demand ? demand->GetDemand(type, 0) : nullptr;

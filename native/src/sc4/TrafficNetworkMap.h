@@ -334,6 +334,9 @@ public:
     std::uint32_t AddRef() override;                                // 0x1002a03c0
     std::uint32_t Release() override;                               // 0x1002a03f8
     std::uint32_t RefCount() const { return refCount_; }
+    // Port: the COM creator hands the map out with no reference (the original's constructor starts the count at 1, so a map
+    // made through the class factory, which then takes its own, could never reach zero: one leaked per loaded city).
+    void DropConstructionReference() { if (refCount_ == 1) refCount_ = 0; }
     std::uint32_t GetGZCLSID() const override { return kGZCLSID_cSC4TrafficNetworkMap; }   // 0x1002a051a
     bool DoMessage(cIGZMessage2* message) override;                 // 0x100299312 (message target 2)
 

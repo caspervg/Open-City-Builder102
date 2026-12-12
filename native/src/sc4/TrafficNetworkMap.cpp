@@ -1,6 +1,7 @@
 // cSC4TrafficNetworkMap — hand-written from the x86_64 decompilation (see the layout notes in
 // TrafficNetworkMap.h). Addresses in the comments are the original functions.
 #include "sc4/CellKey.h"
+#include "platform/RefTrace.h"
 #include "sc4/TrafficNetworkMap.h"
 #include "platform/Unwired.h"
 #include "gz/StreamOps.h"
@@ -313,11 +314,13 @@ bool cSC4TrafficNetworkMap::QueryInterface(std::uint32_t iid, void** out) {
 
 // 0x1002a03c0
 std::uint32_t cSC4TrafficNetworkMap::AddRef() {
+    OCB_REFTRACE("cSC4TrafficNetworkMap", "+1", refCount_ + 1);
     return ++refCount_;
 }
 
 // 0x1002a03f8
 std::uint32_t cSC4TrafficNetworkMap::Release() {
+    OCB_REFTRACE("cSC4TrafficNetworkMap", "-1", refCount_ < 2 ? 0 : refCount_ - 1);
     if (refCount_ < 2) {
         Shutdown();
         delete this;

@@ -95,7 +95,8 @@ cIGZSerializable* CreateCityClass(std::uint32_t classId) {
             return WrapPlain(new cSC4Demolition(hosts.demolition));
         case 0x8990c09a:
             if (!g_crimeHost) { SC4_UNWIRED("ICrimeHost (loaded crime simulator)"); return nullptr; }
-            return WrapPlain(new cSC4CrimeSimulator(g_crimeHost, new CrimeTypeRegistry()));
+            static CrimeTypeRegistry registry;   // the original's crime type table is one static (StaticInit 0x1001fd0a2)
+            return WrapPlain(new cSC4CrimeSimulator(g_crimeHost, &registry));
         case 0x8990be7a: return WrapPlain(new cSC4BuildingDevelopmentSimulator());
         case 0xa990bd10: return WrapPlain(new cSC4PropManager());
         case 0x299062c0: return CreateCityLotConfigurationManager();   // own translation unit: header constant collision

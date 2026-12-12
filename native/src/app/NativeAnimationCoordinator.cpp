@@ -120,8 +120,7 @@ public:
 }  // namespace
 
 sc4::IModelAnimationCoordinator* NativeCreateAnimationCoordinator() {
-    auto* coordinator = new cSC4AnimationCoordinator(&g_host);
-    coordinator->AddRef();
+    auto* coordinator = new cSC4AnimationCoordinator(&g_host);   // no reference: the model maker takes the one it releases
     g_live = coordinator;
     g_ticking.clear();
     return coordinator;
@@ -130,7 +129,7 @@ sc4::IModelAnimationCoordinator* NativeCreateAnimationCoordinator() {
 // The kit's `animated [N]`: the coordinator's held count, the visible set rectangle, how many occupants tick, and for the first
 // N ticking props: position, screen point and every animated model's frame / frame count.
 void NativeAnimationReport(int limit) {
-    if (!g_live) { std::printf("animated: no coordinator\n"); return; }
+    if (!g_live || !HostCity()) { std::printf("animated: no coordinator\n"); return; }   // the city's coordinator goes with it
     int rect[4];
     g_live->VisibleSetRect(rect);
     std::printf("animated: held %d, sets %d, detail %d, zoom %d, visible sets %d,%d..%d,%d, ticking %zu\n", g_live->HeldCount(),

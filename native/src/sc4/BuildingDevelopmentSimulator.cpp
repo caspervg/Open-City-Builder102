@@ -486,6 +486,7 @@ bool cSC4BuildingDevelopmentSimulator::Init() {
     // the construction resources (+0xe0): a cSC4Demand with supply 100 and demand 0
     if (!resources_ && g_host) {
         resources_ = g_host->CreateConstructionResources();
+        resourcesFromHost_ = resources_ != nullptr;
         if (resources_) {
             resources_->Init();
             resources_->SetTotal(100.0f);
@@ -507,6 +508,11 @@ bool cSC4BuildingDevelopmentSimulator::Init() {
         messageTargetRegistered_ = true;
     }
     return true;
+}
+
+cSC4BuildingDevelopmentSimulator::~cSC4BuildingDevelopmentSimulator() {
+    if (resourcesFromHost_ && resources_ && g_host) g_host->DestroyConstructionResources(resources_);
+    resources_ = nullptr;
 }
 
 bool cSC4BuildingDevelopmentSimulator::Shutdown() {

@@ -403,7 +403,10 @@ public:
     PassObject(sc4::cSC43DRender& render, sc4::cSTETerrainView3D& view, int pass) : render_(render), view_(view), pass_(pass) {}
     bool QueryInterface(std::uint32_t, void**) override { return false; }
     std::uint32_t AddRef() override { return ++refs_; }
-    std::uint32_t Release() override { return --refs_; }
+    std::uint32_t Release() override {   // made with new for the renderer, which releases it with its view-object lists
+        if (--refs_ == 0) { delete this; return 0; }
+        return refs_;
+    }
     void DrawViewObject(SC4DrawContext& context) override {
         SC4ViewUtilities* utilities = render_.GetViewUtilities();
         if (!utilities) return;

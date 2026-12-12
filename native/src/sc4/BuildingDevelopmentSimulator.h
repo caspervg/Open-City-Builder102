@@ -116,6 +116,7 @@ public:
     virtual void UnregisterMessageTarget(cSC4BuildingDevelopmentSimulator* simulator) { (void)simulator; }
     virtual IBuildingPlacementServices* PlacementServices() { return nullptr; }
     virtual IConstructionResources* CreateConstructionResources() { return nullptr; }   // new cSC4Demand, one reference
+    virtual void DestroyConstructionResources(IConstructionResources* resources) { (void)resources; }   // the simulator is going: what Create made
     // SL::spDemandSim vslot 0x30 GetDemand(type, 0) -> vslot 0x40: a demand channel's supply value
     virtual float DemandChannelSupply(std::uint32_t type) { (void)type; return 0.0f; }
     virtual ITractDeveloperRef* TractDeveloper() { return nullptr; }       // SL::spTractDeveloper (+0xd0)
@@ -321,6 +322,7 @@ constexpr std::uint32_t kMessageTerrainChanged = 0x278e6003;   // data1 = x0 << 
 class cSC4BuildingDevelopmentSimulator {
 public:
     cSC4BuildingDevelopmentSimulator() = default;
+    ~cSC4BuildingDevelopmentSimulator();   // gives the host-made construction resources back
 
     std::uint32_t AddRef() { return ++refCount_; }
     std::uint32_t Release();
@@ -423,7 +425,7 @@ public:
     const std::list<DeclineEntry>& DeclinePlan() const { return declinePlan_; }
 
     // construction resources (the counter object is owned by the city)
-    void SetConstructionResources(IConstructionResources* resources) { resources_ = resources; }
+    void SetConstructionResources(IConstructionResources* resources) { resources_ = resources; resourcesFromHost_ = false; }
     std::uint16_t GetFreeConstructionResources() const;
     std::uint16_t GetTotalConstructionResources() const;
     bool ClaimConstructionResources(std::uint16_t amount);
@@ -464,6 +466,7 @@ private:
     std::uint32_t refCount_ = 0;
     bool initialized_ = false;
     IConstructionResources* resources_ = nullptr;                              // +0xe0
+    bool resourcesFromHost_ = false;   // port: resources_ came from the host's CreateConstructionResources (given back at destruction)
     IBuildingPlacementServices* placement_ = nullptr;
     int cityCellsX_ = 0, cityCellsZ_ = 0;                                       // +0x74, +0x78
     std::map<std::uint32_t, IGrowthDeveloperRef*> developers_;                  // +0xb8
