@@ -144,6 +144,23 @@ std::string FindStationDirectory(const AudioMode& m, const std::string& data) {
     return {};
 }
 
+// Windows 0x004f31c0: the playlist's song files (lowercased) against its station folder's files (0x004f27a0 lists them,
+// lowercased, for every sound file pattern): whether any of the playlist's songs is there.
+bool AnySongPresent(const AudioMode& m) {
+    if (m.directory.empty()) return false;
+    auto lower = [](std::string text) {
+        for (char& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return text;
+    };
+    std::vector<std::string> present;
+    std::error_code error;
+    for (std::filesystem::directory_iterator it(m.directory, error), end; !error && it != end; it.increment(error))
+        present.push_back(lower(it->path().filename().string()));
+    for (const PlaylistEntry& e : m.songs)
+        if (std::find(present.begin(), present.end(), lower(e.file)) != present.end()) return true;
+    return false;
+}
+
 // The playlists' station folders, once the data folder is known (the radio's song filter can ask before the dialog binds
 // its services; the folders are then looked up on a later call).
 void ResolveDirectories() {
@@ -261,6 +278,14 @@ void EnableChild(cIGZWin* window, std::uint32_t id, bool on) {
 AudioPreferencesServices& GetAudioPreferencesServices() { return g_services; }
 bool cSC4AudioPreferencesWinProc::Displayed() { return g_displayed; }
 
+void cSC4AudioPreferencesWinProc::SetCustomTunesAndApply(bool on) {
+    StaticInit();
+    ResolveDirectories();
+    if (std::uint8_t* p = Prefs()) p[kCustomTunesOn] = on ? 1 : 0;
+    UpdateExclusionList(0);
+    UpdateExclusionList(1);
+}
+
 // The effects volume goes to the sound manager as its master volume (0 when sound is off), synchronously through the sound
 // system; the music switch and volume go to the radio as a message.
 void cSC4AudioPreferencesWinProc::UpdateSoundSys() {
@@ -330,9 +355,13 @@ void cSC4AudioPreferencesWinProc::InitDialog() {
     EnableChild(window, kPreview, false);
     for (std::uint32_t id : {kPreview, kStop})
         if (cIGZWin* child = window->GetChildWindowFromIDRecursive(id)) child->SetNotificationTarget(window);
-    if (gz::cIGZWinBtn* custom = Button(window, kCustomTunes)) {   // no custom tunes folder natively: shown off and disabled
-        custom->SetChecked(false);
-        custom->AsIGZWin()->SetFlag(kWinFlagEnabled, false);
+    // Custom Tunes (Windows 0x004f4647): checked from the saved preference; enabled when a station folder holds the playlist's
+    // songs, as the player's own files go there (Radio/Stations/Region|Mayor/Music of the game's data folder).
+    if (gz::cIGZWinBtn* custom = Button(window, kCustomTunes)) {
+        ResolveDirectories();
+        custom->SetChecked(p && p[kCustomTunesOn] != 0);
+        custom->AsIGZWin()->SetFlag(kWinFlagEnabled, AnySongPresent(g_modes[0]) || AnySongPresent(g_modes[1]));
+        custom->AsIGZWin()->SetNotificationTarget(window);
     }
     if (gz::cIGZWinBtn* sound = Button(window, kSoundCheck)) {
         sound->SetChecked(p && p[kSoundOn] != 0);

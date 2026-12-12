@@ -164,6 +164,7 @@ namespace native { sc4::cSC4ViewInputControl* NativeViewCurrentControl(); }   //
 #include "app/NativeRegionExtras.h"
 #include "app/NativeAudio.h"
 #include "app/NativeAudioDirector.h"
+#include "sc4/AudioPreferencesWinProc.h"
 #include "app/NativeDemolition.h"
 #include "app/NativePower.h"
 #include "sc4/Demolition.h"
@@ -3324,6 +3325,14 @@ int RunScenario(const std::string& path) {
             native::NativeAmbienceReport();
         } else if (command == "audio") {   // audio: the radio's station and song, the sound manager's sounds, the listener
             native::NativeAudioReport();
+        } else if (command == "audiocustom") {   // audiocustom 0|1: the Audio Options' Custom Tunes box, then its Accept (both stations' lists)
+            int on = 0; words >> on;
+            sc4::cSC4AudioPreferencesWinProc::SetCustomTunesAndApply(on != 0);
+            for (int i = 0; i < 5; ++i) { Frame(); Nap(); }   // the stations' options arrive through message server 2
+            std::printf("audiocustom %d\n", on);
+        } else if (command == "radiopick") {   // radiopick N: the current station's next N music selections
+            int n = 1; words >> n;
+            native::NativeRadioPick(n);
         } else if (command == "sound") {   // sound HEXID: starts a game sound by id, as a button or a tool does
             std::string id; words >> id;
             native::PlayGameSound(static_cast<std::uint32_t>(std::strtoul(id.c_str(), nullptr, 16)));

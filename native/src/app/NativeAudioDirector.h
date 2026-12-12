@@ -24,7 +24,8 @@ int NativeRunScriptServerLua(const char* code);   // the slua kit command
 // The directors' PreAppShutdown, the sound services' Shutdown and the sound output's end (before the platform's audio closes).
 void AudioPreAppShutdown();
 bool AudioRunning();   // the sound services are up
-void NativeAudioReport();   // kit command `audio`: the radio, the sound manager and the listener
+void NativeAudioReport();
+void NativeRadioPick(int count);   // kit command `radiopick N`: the current station picks its next N music selections, each printed   // kit command `audio`: the radio, the sound manager and the listener
 void NativeAmbienceReport();   // kit command `ambience`: the ambience layers' freshness scores (app/NativeAudioAmbience.cpp)
 
 }  // namespace native

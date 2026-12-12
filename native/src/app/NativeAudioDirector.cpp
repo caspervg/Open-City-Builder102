@@ -577,6 +577,22 @@ void InstallSoundBankHost() {
 }
 
 // Kit command `audio`: one line each for the radio, the sound manager and the listener.
+void NativeRadioPick(int count) {
+    cRZSysServPtr<cIGZRadio, kGZSID_cRZRadio, kGZIID_cIGZRadio> radio;
+    char callSign[kRZRadioCallSignBufferSize] = {};
+    if (!radio || !radio->GetCurrentStation(callSign)) { std::printf("radiopick: no station\n"); return; }
+    callSign[kRZRadioCallSignLength] = 0;
+    cIGZRadioStation* station = radio->GetStation(callSign);
+    if (!station) { std::printf("radiopick: no station %s\n", callSign); return; }
+    for (int i = 0; i < count; ++i) {
+        station->StartPlayingNextSelectionOfGivenType(0);   // kRZRadioCycleMusic
+        cRZString song;
+        const bool has = radio->GetCurrentSong(song);
+        const std::string name = has ? song.str().substr(song.str().find_last_of('/') + 1) : std::string();
+        std::printf("radiopick: %s %d \"%s\"\n", callSign, i, name.c_str());
+    }
+}
+
 void NativeAudioReport() {
     if (!g_running) { std::printf("audio: not running\n"); return; }
     cSC4AudioCOMDirector* director = GetSC4AudioCOMDirector();

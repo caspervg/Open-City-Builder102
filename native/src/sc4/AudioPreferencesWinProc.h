@@ -18,8 +18,8 @@
 // The two playlists (one per radio station) come from the tuning exemplars {0x6534284a, 0xca25875d, 0x2a5e5854 /
 // 0x2a5e5855}: properties 0x8a5e7b50 + i (i < 30) = {name string id, file string id, enabled by default}; the strings are
 // in group 0x8a635d24. Their enable bytes live in the preference blob at +0x4a (playlist 0) and +0x2c (playlist 1).
-// Not modelled: the Mac build's iTunes mode and custom tunes (the check box is shown disabled: there is no custom tunes
-// folder natively yet).
+// Custom Tunes (+0x68): on, the exclusion list holds the unchecked songs and every other sound file of the station's Music
+// folder plays too (the player's own); off, only the checked songs play. Not modelled: the Mac build's iTunes mode.
 #pragma once
 #include "platform/Hook.h"
 #include <cstdint>
@@ -66,6 +66,8 @@ public:
     static void SetDefaultMusicListPreferences();                // every song's enable byte = its exemplar default
     // Posts the station's song list: mode 0 is the region station's playlist, 1 the mayor station's.
     static void UpdateExclusionList(std::uint32_t mode);
+    // Test seam (kit verb audiocustom): the Custom Tunes box set to `on`, then Accept's lists for both stations.
+    static void SetCustomTunesAndApply(bool on);
     static std::uint32_t FadeOutTimeMs();                        // kFadeOutTimeMs (tuning property 0x4a7cb3bf)
 
 private:
