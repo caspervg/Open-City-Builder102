@@ -5,7 +5,9 @@
 #include "platform/CrashLog.h"
 
 #include <dlfcn.h>
+#if defined(__linux__)
 #include <link.h>
+#endif
 #include <fcntl.h>
 #include <signal.h>
 #include <sys/stat.h>
@@ -160,6 +162,9 @@ void Handler(int sig, siginfo_t* info, void*) {
 }
 
 std::string StateDirectory() {
+#if defined(__APPLE__)   // macOS keeps an app's logs in ~/Library/Logs
+    if (const char* home = std::getenv("HOME"); home && home[0]) return std::string(home) + "/Library/Logs/Open City Builder";
+#endif
     if (const char* state = std::getenv("XDG_STATE_HOME"); state && state[0] == '/') return std::string(state) + "/open-city-builder";
     if (const char* home = std::getenv("HOME"); home && home[0]) return std::string(home) + "/.local/state/open-city-builder";
     return {};
@@ -203,6 +208,7 @@ void InstallCrashHandler() {
         gExeBase = reinterpret_cast<std::uintptr_t>(self.dli_fbase);
         if (self.dli_fname) std::snprintf(gExePath, sizeof gExePath, "%s", self.dli_fname);
     }
+#if defined(__linux__)   // the program's end address (frames inside it are offsets of the executable); macOS goes without
     dl_iterate_phdr(
         [](dl_phdr_info* info, std::size_t, void*) -> int {
             if (info->dlpi_name && info->dlpi_name[0]) return 0;   // the main program has the empty name
@@ -212,6 +218,7 @@ void InstallCrashHandler() {
             return 1;
         },
         nullptr);
+#endif
     const ssize_t length = readlink("/proc/self/exe", gExePath, sizeof gExePath - 1);
     if (length > 0) gExePath[length] = '\0';
 #ifdef OCB_HAVE_BACKTRACE

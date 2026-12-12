@@ -35,11 +35,16 @@ if pkg-config --exists $FFMPEG_PKGS; then PKG="$PKG $(pkg-config --cflags $FFMPE
 . scripts/warning_flags.sh
 WARN="$OCB_WARN"
 CXX_CMD=clang++; WINCF=""
+# the Mac-derived sources' Darwin names on Linux and Windows (macOS has them: stat's *timespec fields, confstr's temp dir)
+POSIXCF="-Dst_atimespec=st_atim -Dst_mtimespec=st_mtim -Dst_ctimespec=st_ctim -D_CS_DARWIN_USER_TEMP_DIR=_CS_PATH"
+[ "$(uname -s)" = Darwin ] && POSIXCF=""
+CORES=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)
+XARGS_R=-r; [ "$(uname -s)" = Darwin ] && XARGS_R=""   # BSD xargs runs nothing on empty input already
 if [ "$MODE" = windows ]; then
   CXX_CMD=x86_64-w64-mingw32-clang++
   WINCF="-include platform/win_posix.h -Isrc/platform/win/include -D_WIN32_WINNT=0x0A00"
 fi
-CF="${WINCF:+$WINCF }-std=c++20 -stdlib=libc++ -ffp-contract=off -include cstdlib -include cmath -include platform/linux_char_traits.h -Dst_atimespec=st_atim -Dst_mtimespec=st_mtim -Dst_ctimespec=st_ctim -D_CS_DARWIN_USER_TEMP_DIR=_CS_PATH $OPT $WARN -Isrc -Iscripts/tests/stubs $PKG"
+CF="${WINCF:+$WINCF }-std=c++20 -stdlib=libc++ -ffp-contract=off -include cstdlib -include cmath -include platform/linux_char_traits.h $POSIXCF $OPT $WARN -Isrc -Iscripts/tests/stubs $PKG"
 # The window and taskbar icon (art/logo-256.png) is compiled into the game; a new logo rebuilds the file that includes it.
 mkdir -p build/generated
 if [ ! -f build/generated/app_icon.inc ] || [ ../art/logo-256.png -nt build/generated/app_icon.inc ]; then
@@ -80,7 +85,7 @@ for s in $(grep -v '^#' $LIST); do
   o=$OBJ/$(echo "$s" | tr '/' '_').o
   if [ -f "$o" ] && [ "$o" -nt "$s" ] && ! stale "$o"; then continue; fi
   echo "$s $o"
-done | xargs -r -P "${JOBS:-$(( $(nproc) > 4 ? $(nproc) / 4 : 1 ))}" -L 1 sh -c ''"$CXX_CMD"' '"$CF"' -MMD -MF "$1.d" -c "$0" -o "$1" 2>"$1.err" || { rm -f "$1.d"; echo "$0" >>'"$FAILED"'; }'
+done | xargs $XARGS_R -P "${JOBS:-$(( CORES > 4 ? CORES / 4 : 1 ))}" -L 1 sh -c ''"$CXX_CMD"' '"$CF"' -MMD -MF "$1.d" -c "$0" -o "$1" 2>"$1.err" || { rm -f "$1.d"; echo "$0" >>'"$FAILED"'; }'
 if [ -s "$FAILED" ]; then
   echo "COMPILE ERRORS:"; for s in $(cat "$FAILED"); do echo "--- $s"; grep -m5 error "$OBJ/$(echo "$s" | tr '/' '_').o.err"; done
   rm -f "$FAILED"; exit 1
