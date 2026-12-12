@@ -3,18 +3,24 @@ using System.Text.Json.Serialization;
 
 namespace OpenCityBuilder.Launcher;
 
-/// <summary>The launcher's choice, kept in $XDG_CONFIG_HOME/open-city-builder/launcher.json (~/.config/...).</summary>
+/// <summary>The launcher's choice, kept in launcher.json (where: FilePath).</summary>
 public sealed class LauncherSettings
 {
     public string? GameFolder { get; set; }
 
+    // Linux: $XDG_CONFIG_HOME/open-city-builder (~/.config/...); Windows: %APPDATA%\Open City Builder; macOS: ~/Library/Application
+    // Support/Open City Builder (native/docs/FILES.md lists every file the game and the launcher keep).
     static string FilePath
     {
         get
         {
+            if (OperatingSystem.IsWindows())
+                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Open City Builder", "launcher.json");
+            string home = Environment.GetEnvironmentVariable("HOME") ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (OperatingSystem.IsMacOS())
+                return Path.Combine(home, "Library", "Application Support", "Open City Builder", "launcher.json");
             string? config = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
-            if (string.IsNullOrEmpty(config))
-                config = Path.Combine(Environment.GetEnvironmentVariable("HOME") ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config");
+            if (string.IsNullOrEmpty(config) || !Path.IsPathRooted(config)) config = Path.Combine(home, ".config");
             return Path.Combine(config, "open-city-builder", "launcher.json");
         }
     }
