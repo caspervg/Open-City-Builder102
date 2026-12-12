@@ -6,6 +6,9 @@
     <!-- The game's own dialogs, sampled from captures of the GOG Windows build (scratch/s72/orig_c1_full.png, orig_box_states.png):
          a near-white panel in a steel-blue rim, dark blue-grey text, pale rounded buttons with bold labels, steel text fields,
          the menus' translucent slate frame. -->
+    <!-- Replaced by the game's own Arta / StocletITC TT once a game folder is known (GameFonts). -->
+    <FontFamily x:Key="BodyFont">fonts:Inter#Inter, $Default</FontFamily>
+    <FontFamily x:Key="TitleFont">fonts:Inter#Inter, $Default</FontFamily>
     <SolidColorBrush x:Key="PanelBrush" Color="#EFF0F2" />
     <SolidColorBrush x:Key="PanelEdgeLight" Color="#76A1C3" />
     <SolidColorBrush x:Key="PanelEdgeDark" Color="#617088" />
@@ -26,6 +29,7 @@
   <Application.Styles>
     <FluentTheme />
     <Style Selector="Window">
+      <Setter Property="FontFamily" Value="{DynamicResource BodyFont}" />
       <Setter Property="Background" Value="{StaticResource WindowBrush}" />
       <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
     </Style>
@@ -36,7 +40,8 @@
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="7" />
       <Setter Property="Padding" Value="18,6" />
-      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="FontFamily" Value="{DynamicResource BodyFont}" />
       <Setter Property="MinWidth" Value="96" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
     </Style>

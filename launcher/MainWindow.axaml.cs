@@ -25,6 +25,8 @@ public partial class MainWindow : Window
         bool savedValid = saved is not null && await Task.Run(() => GameLocator.IsGameFolder(saved));
         if (savedValid && !installs.Any(i => i.Folder == saved)) installs.Insert(0, new GameInstall(saved!, "Chosen before"));
         foreach (GameInstall install in installs) Found.Add(install);
+        GameInstall? fontSource = savedValid ? installs.FirstOrDefault(i => i.Folder == saved) : installs.FirstOrDefault();
+        if (fontSource is not null) GameFonts.Apply(fontSource.Folder);
         Empty.IsVisible = Found.Count == 0;
         Empty.Text = "No installed copy was found in Steam or in a Wine prefix.\nUse Browse… to pick its folder.";
         Status.Text = saved is not null && !savedValid ? "The folder chosen before is gone or incomplete: " + saved
@@ -53,6 +55,7 @@ public partial class MainWindow : Window
         if (install is null) { install = new GameInstall(folder, "Chosen folder"); Found.Insert(0, install); }
         Empty.IsVisible = false;
         Installs.SelectedItem = install;
+        GameFonts.Apply(folder);
         Status.Text = folder == path ? "" : "Found the game in " + folder;
     }
 

@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Open City Builder
+Comment=City building on Linux, on your own copy of the game
+Exec=open-city-builder %U
+Icon=io.github.codingncaffeine.OpenCityBuilder
+StartupWMClass=io.github.codingncaffeine.OpenCityBuilder
+Terminal=false
+Categories=Game;Simulation;
+Keywords=city;builder;simulation;
+Actions=ChooseGame;
+
+[Desktop Action ChooseGame]
+Name=Choose Game Folder
+Exec=open-city-builder --choose-game

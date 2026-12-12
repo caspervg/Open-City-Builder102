@@ -16,6 +16,7 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        if (args.Length == 3 && args[0] == "--convert-font") return GameFonts.ConvertFile(args[1], args[2]) ? 0 : 1;
         foreach (string arg in args)
         {
             if (arg == "--choose-game") ChooseGame = true;
@@ -37,5 +38,9 @@ public static class Program
         return installs.Count > 0 ? 0 : 1;
     }
 
-    public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().LogToTrace();
+    // The game's app id (its Wayland app_id / X11 WM_CLASS): the launcher's window shares the desktop entry and its icon.
+    public const string AppId = "io.github.codingncaffeine.OpenCityBuilder";
+
+    public static AppBuilder BuildAvaloniaApp() =>
+        AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().With(new X11PlatformOptions { WmClass = AppId }).LogToTrace();
 }
