@@ -385,7 +385,8 @@ int cSC4App::AddCodePlugins(const cRZString& directory) {
     for (const auto& entry : std::filesystem::directory_iterator(directory.ToChar(), error)) {
         if (!entry.is_regular_file() || entry.path().extension() != ".so") continue;
         cRZString libraryPath(directory);
-        libraryPath.AppendChars(entry.path().filename().c_str(), static_cast<std::uint32_t>(entry.path().filename().string().size()));
+        const std::string fileName = entry.path().filename().string();   // narrow on every system (a wide path on Windows)
+        libraryPath.AppendChars(fileName.c_str(), static_cast<std::uint32_t>(fileName.size()));
         cRZString iniPath(directory);
         std::string stem = entry.path().stem().string() + ".ini";
         iniPath.AppendChars(stem.c_str(), static_cast<std::uint32_t>(stem.size()));
@@ -418,7 +419,7 @@ bool AnyEntryMatches(const std::string& directory, const char* pattern) {
     std::error_code error;
     if (!std::filesystem::is_directory(directory, error)) return false;
     for (const auto& entry : std::filesystem::directory_iterator(directory, error)) {
-        if (fnmatch(pattern, entry.path().filename().c_str(), FNM_CASEFOLD) == 0) return true;   // the PC data spells ".DAT"
+        if (fnmatch(pattern, entry.path().filename().string().c_str(), FNM_CASEFOLD) == 0) return true;   // the PC data spells ".DAT"
     }
     return false;
 }

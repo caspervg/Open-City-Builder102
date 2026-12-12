@@ -9,6 +9,9 @@
 #                                            the libraries from $OCB_LINK_LIBS (the container's static SDL3 / FFmpeg / libjpeg / libmpg123);
 #                                            OCB_VARIANT=musl: its own objects and output (_musl), built against musl's headers;
 #                                            OCB_RELEASE_LD replaces -static-libstdc++ (musl: -nostdlib++, the archives in the libraries)
+#   scripts/build_linux_game.sh windows      the Windows build (in packaging/build-windows.Containerfile's image: llvm-mingw, the
+#                                            libraries static in /opt/deps): build/sc4_game.exe, the POSIX shims (platform/win_posix.h,
+#                                            platform/win/include) and the Windows crash handler; WIN_CONSOLE=1: a console program (tests)
 #   JOBS=N scripts/build_linux_game.sh      N parallel compiles (default: a quarter of the cores, so the desktop stays usable)
 #   WERROR=1 scripts/build_linux_game.sh    any compiler warning fails the build (the gate builds this way)
 #   SC4_GAME_CONTENTS=<folder with GameData/> build/sc4_game_linux [--shot out.png [--frames N] | --script scenario.txt]
@@ -19,6 +22,8 @@ cd "$(dirname "$0")/.."
 MODE=${1:-fast}
 if [ "$MODE" = debug ]; then OBJ=build/linux_obj_debug; OUT=build/sc4_game_linux_debug; OPT="-O0 -g -fno-omit-frame-pointer -fsanitize=address -DOCB_THREADCHECK"; LD="-fsanitize=address"
 elif [ "$MODE" = release ]; then OBJ=build/linux_obj_release${OCB_VARIANT:+_$OCB_VARIANT}; OUT=build/sc4_game_linux_release${OCB_VARIANT:+_$OCB_VARIANT}; OPT="-O1 -g"; LD="${OCB_RELEASE_LD:--static-libstdc++} -Wl,--as-needed"
+elif [ "$MODE" = windows ]; then OBJ=build/win_obj; OUT=build/sc4_game.exe; OPT="-O1 -g"
+  LD="-static -Wl,--subsystem,$([ "${WIN_CONSOLE:-0}" = 1 ] && echo console || echo windows)"
 elif [ "$MODE" = cover ]; then OBJ=build/linux_obj_cover; OUT=build/sc4_game_linux_cover; OPT="-O1 -g -finstrument-functions"; LD=""
 else OBJ=build/linux_obj; OUT=build/sc4_game_linux; OPT="-O1 -g"; LD=""; fi
 mkdir -p $OBJ
@@ -29,7 +34,12 @@ FFMPEG_PKGS="libavformat libavcodec libavutil libswscale libswresample"
 if pkg-config --exists $FFMPEG_PKGS; then PKG="$PKG $(pkg-config --cflags $FFMPEG_PKGS) -DOCB_HAVE_FFMPEG"; FFMPEG_LIBS="$(pkg-config --libs $FFMPEG_PKGS)"; else FFMPEG_LIBS=""; fi
 . scripts/warning_flags.sh
 WARN="$OCB_WARN"
-CF="-std=c++20 -stdlib=libc++ -ffp-contract=off -include cstdlib -include cmath -include platform/linux_char_traits.h -Dst_atimespec=st_atim -Dst_mtimespec=st_mtim -Dst_ctimespec=st_ctim -D_CS_DARWIN_USER_TEMP_DIR=_CS_PATH $OPT $WARN -Isrc -Iscripts/tests/stubs $PKG"
+CXX_CMD=clang++; WINCF=""
+if [ "$MODE" = windows ]; then
+  CXX_CMD=x86_64-w64-mingw32-clang++
+  WINCF="-include platform/win_posix.h -Isrc/platform/win/include -D_WIN32_WINNT=0x0A00"
+fi
+CF="${WINCF:+$WINCF }-std=c++20 -stdlib=libc++ -ffp-contract=off -include cstdlib -include cmath -include platform/linux_char_traits.h -Dst_atimespec=st_atim -Dst_mtimespec=st_mtim -Dst_ctimespec=st_ctim -D_CS_DARWIN_USER_TEMP_DIR=_CS_PATH $OPT $WARN -Isrc -Iscripts/tests/stubs $PKG"
 # The window and taskbar icon (art/logo-256.png) is compiled into the game; a new logo rebuilds the file that includes it.
 mkdir -p build/generated
 if [ ! -f build/generated/app_icon.inc ] || [ ../art/logo-256.png -nt build/generated/app_icon.inc ]; then
@@ -41,9 +51,12 @@ CF="$CF -Ibuild/generated"
 LUA=../third_party/lua-5.0.2
 CF="$CF -I$LUA/include -I$LUA/src"
 [ $LUA/etc/compat.lua -nt build/generated/lua_compat.inc ] && rm -f $OBJ/src_lua_SCLuaInstance.cpp.o
-LUA_OPT="$OPT" bash scripts/build_lua50.sh $OBJ/lua50
+if [ "$MODE" = windows ]; then CC=x86_64-w64-mingw32-clang AR=x86_64-w64-mingw32-ar LUA_OPT="$OPT" bash scripts/build_lua50.sh $OBJ/lua50
+else LUA_OPT="$OPT" bash scripts/build_lua50.sh $OBJ/lua50; fi
 LIST=scripts/linux_game_link_list.txt
 if [ "$MODE" = cover ]; then grep -v "^#" scripts/linux_game_link_list.txt > $OBJ/link_list.txt; echo src/platform/FuncCoverage.cpp >> $OBJ/link_list.txt; LIST=$OBJ/link_list.txt; fi
+# Windows: the same sources with the Windows crash handler in place of the Linux one
+if [ "$MODE" = windows ]; then grep -v "^#" scripts/linux_game_link_list.txt | sed 's#^src/app/linux/CrashLog.cpp$#src/app/win/CrashLog.cpp#' > $OBJ/link_list.txt; LIST=$OBJ/link_list.txt; fi
 # Objects compiled with other flags are rebuilt: a flag change (a new warning, a new define) reaches every object.
 if [ "$(cat $OBJ/.flags 2>/dev/null)" != "$CF" ]; then rm -f $OBJ/*.o; echo "$CF" > $OBJ/.flags; fi
 OBJS=""
@@ -66,7 +79,7 @@ for s in $(grep -v '^#' $LIST); do
   o=$OBJ/$(echo "$s" | tr '/' '_').o
   if [ -f "$o" ] && [ "$o" -nt "$s" ] && ! stale "$o"; then continue; fi
   echo "$s $o"
-done | xargs -r -P "${JOBS:-$(( $(nproc) > 4 ? $(nproc) / 4 : 1 ))}" -L 1 sh -c 'clang++ '"$CF"' -MMD -MF "$1.d" -c "$0" -o "$1" 2>"$1.err" || { rm -f "$1.d"; echo "$0" >>'"$FAILED"'; }'
+done | xargs -r -P "${JOBS:-$(( $(nproc) > 4 ? $(nproc) / 4 : 1 ))}" -L 1 sh -c ''"$CXX_CMD"' '"$CF"' -MMD -MF "$1.d" -c "$0" -o "$1" 2>"$1.err" || { rm -f "$1.d"; echo "$0" >>'"$FAILED"'; }'
 if [ -s "$FAILED" ]; then
   echo "COMPILE ERRORS:"; for s in $(cat "$FAILED"); do echo "--- $s"; grep -m5 error "$OBJ/$(echo "$s" | tr '/' '_').o.err"; done
   rm -f "$FAILED"; exit 1
@@ -78,7 +91,10 @@ if [ -n "$WARNINGS" ]; then
   echo "$WARNINGS"; echo "$(echo "$WARNINGS" | wc -l) compiler warnings"
   [ "${WERROR:-0}" = 1 ] && { echo "WERROR=1: warnings fail the build"; exit 1; }
 fi
-clang++ -stdlib=libc++ $LD $OBJS $OBJ/lua50/liblua50.a ${OCB_LINK_LIBS:-$(pkg-config --libs sdl3 epoxy freetype2 libpng libjpeg libmpg123) $FFMPEG_LIBS} -o $OUT
+if [ "$MODE" = windows ]; then   # every library static (the image's /opt/deps), plus the Windows system libraries they need
+  OCB_LINK_LIBS="$(pkg-config --static --libs sdl3 epoxy freetype2 libpng libjpeg libmpg123) $(pkg-config --static --libs libavformat libavcodec libswscale libswresample libavutil 2>/dev/null) -lws2_32 -lpsapi"
+fi
+$CXX_CMD -stdlib=libc++ $LD $OBJS $OBJ/lua50/liblua50.a ${OCB_LINK_LIBS:-$(pkg-config --libs sdl3 epoxy freetype2 libpng libjpeg libmpg123) $FFMPEG_LIBS} -o $OUT
 echo "built $OUT"
 # The runnable dev build in the project's bin/ folder (gitignored): the executable and its launcher, bin/open-city-builder.
 if [ "$MODE" = fast ]; then

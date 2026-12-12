@@ -560,9 +560,9 @@ std::uint32_t cRZFile::GetTime(const cIGZString& path, TimeType type) {
     struct stat st;
     if (::stat(NativePath(path), &st) != 0) return 0;
     switch (type) {
-        case kTimeAccessed: return static_cast<std::uint32_t>(st.st_atimespec.tv_sec);
-        case kTimeModified: return static_cast<std::uint32_t>(st.st_mtimespec.tv_sec);
-        case kTimeCreated: return static_cast<std::uint32_t>(st.st_ctimespec.tv_sec);
+        case kTimeAccessed: return static_cast<std::uint32_t>(st.st_atime);
+        case kTimeModified: return static_cast<std::uint32_t>(st.st_mtime);
+        case kTimeCreated: return static_cast<std::uint32_t>(st.st_ctime);
     }
     return 0;
 }

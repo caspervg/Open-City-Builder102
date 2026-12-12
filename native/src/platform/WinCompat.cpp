@@ -3,8 +3,12 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
+#if defined(_WIN32)
+#include "ocb_windows.h"
+#else
 #include <sys/ioctl.h>
 #include <unistd.h>
+#endif
 
 namespace wincompat {
 
@@ -79,9 +83,17 @@ int SetCursorPos(short x, short y) {   // @ 0x100642414
     return 1;
 }
 
+#if defined(_WIN32)   // the Windows build: the Win32 calls these stand for
+int closesocket(int socket) { return ::closesocket(static_cast<SOCKET>(socket)); }
+int ioctlsocket(int socket, unsigned long request, void* argument) {
+    return ::ioctlsocket(static_cast<SOCKET>(socket), static_cast<long>(request), static_cast<u_long*>(argument));
+}
+#else
 int closesocket(int socket) { return ::close(socket); }                                                   // @ 0x100642440
 int ioctlsocket(int socket, unsigned long request, void* argument) { return ::ioctl(socket, request, argument); }   // @ 0x10064244a
+#endif
 
+#if !defined(_WIN32)   // the Windows build answers Winsock's own codes
 namespace {
 // Winsock codes are 10000 + the BSD errno; the original adds that base to the Darwin errno. Linux numbers the socket errors
 // differently, so they are first turned into their BSD numbers (macOS: unchanged).
@@ -106,10 +118,15 @@ int BsdErrno(int error) {
 #endif
 }
 }  // namespace
+#endif
 
+#if defined(_WIN32)
+int WSAGetLastError() { return ::WSAGetLastError(); }
+#else
 int WSAGetLastError() {   // @ 0x100642456
     const int error = BsdErrno(errno);
     return (error >= 1 && error <= 0x57) ? error + kWSABase : error;
 }
+#endif
 
 }  // namespace wincompat

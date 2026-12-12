@@ -4,7 +4,11 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#if defined(_WIN32)
+#include "ocb_windows.h"
+#else
 #include <unistd.h>
+#endif
 
 #ifdef __linux__
 #include <sys/sysinfo.h>
@@ -107,7 +111,12 @@ public:
     }
     bool ComputerName(std::string& out) override {
         char buffer[256];
+#if defined(_WIN32)
+        DWORD size = sizeof(buffer);
+        if (!GetComputerNameA(buffer, &size)) return false;
+#else
         if (gethostname(buffer, sizeof(buffer)) != 0) return false;
+#endif
         buffer[sizeof(buffer) - 1] = '\0';
         out = buffer;
         return true;

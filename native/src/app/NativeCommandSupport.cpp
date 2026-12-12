@@ -4,9 +4,12 @@
 #include "sc4/CommandSystemSupport.h"
 
 #include <SDL3/SDL.h>
-#include <spawn.h>
+#if defined(_WIN32)
+#include "ocb_windows.h"
+#include <psapi.h>
+#else
 #include <sys/resource.h>
-#include <sys/wait.h>
+#endif
 
 #include <cstdio>
 #include <cstdlib>
@@ -40,7 +43,6 @@
 #include "sc4/cSC4ZoneManager.h"
 #include "sc4/cSTETerrain.h"
 
-extern char** environ;
 
 namespace native {
 
@@ -81,6 +83,17 @@ public:
     // private data size and the peak virtual size as the nearest to the committed bytes and their peak
     bool GetProcessMemInfo(ProcessMemInfo& out) override {
         out = ProcessMemInfo{};
+#if defined(_WIN32)   // the counters the original read, from the same call
+        PROCESS_MEMORY_COUNTERS counters{};
+        counters.cb = sizeof counters;
+        if (!GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof counters)) return false;
+        out.pageFaults = std::uint32_t(counters.PageFaultCount);
+        out.peakRamKb = std::uint32_t(counters.PeakWorkingSetSize / 1024);
+        out.ramKb = std::uint32_t(counters.WorkingSetSize / 1024);
+        out.commitKb = std::uint32_t(counters.PagefileUsage / 1024);
+        out.peakCommitKb = std::uint32_t(counters.PeakPagefileUsage / 1024);
+        return true;
+#else
         std::ifstream file("/proc/self/status");
         if (!file) return false;
         const std::string status((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
@@ -92,6 +105,7 @@ public:
         out.commitKb = StatusKb(status, "VmData:");
         out.peakCommitKb = StatusKb(status, "VmPeak:");
         return true;
+#endif
     }
     // The XDG desktop folder (user-dirs.dirs XDG_DESKTOP_DIR, else $HOME/Desktop), with the separator after it
     void GetDesktopDirectory(cIGZString& out) override {
@@ -118,13 +132,7 @@ public:
     bool WriteRegistry(const cIGZString&, const cIGZString&) override { return false; }
     bool ViewExternalWebBrowser(const cIGZString& url, bool minimizeApp) override {
         if (url.Strlen() == 0) return false;
-        std::string target = url.ToChar();
-        char* argv[] = {const_cast<char*>("xdg-open"), target.data(), nullptr};
-        pid_t pid = 0;
-        if (posix_spawnp(&pid, "xdg-open", nullptr, nullptr, argv, environ) != 0) return false;
-        int status = 0;
-        waitpid(pid, &status, 0);
-        const bool opened = WIFEXITED(status) && WEXITSTATUS(status) == 0;
+        const bool opened = SDL_OpenURL(url.ToChar());   // xdg-open / ShellExecute / NSWorkspace, as the platform does it
         if (opened && minimizeApp)
             if (SDL_Window* window = GameWindow()) SDL_MinimizeWindow(window);
         return opened;

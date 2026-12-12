@@ -3,7 +3,7 @@
 # with one pointer reserved before every Lua state (LUA_USERSTATE; the script host keeps the state's thread object there), and
 # build/generated/lua_compat.inc, the Lua 4 compatibility script as the bytes the host compiles in.
 #   scripts/build_lua50.sh [out dir, default build/lua50]      LUA_OPT="-O0 -g ..." overrides the compile flags
-# Needs clang, ar and xxd.
+# Needs clang, ar and xxd (CC / AR override them: the Windows build passes llvm-mingw's).
 set -e
 cd "$(dirname "$0")/.."
 OUT=${1:-build/lua50}
@@ -21,8 +21,8 @@ for c in $LUA/src/*.c $LUA/src/lib/*.c; do
   OBJS="$OBJS $o"
   if [ ! -f "$o" ] || [ "$c" -nt "$o" ]; then
     # the compiler's default warnings, less one: ltable.c hashes an address by its low 32 bits (pointer-to-int-cast) on purpose
-    clang $LUA_FLAGS "-DLUA_USERSTATE=void*" -I$LUA/include -I$LUA/src -c "$c" -o "$o"
+    ${CC:-clang} $LUA_FLAGS "-DLUA_USERSTATE=void*" -I$LUA/include -I$LUA/src -c "$c" -o "$o"
     CHANGED=1
   fi
 done
-if [ -n "$CHANGED" ] || [ ! -f "$OUT/liblua50.a" ]; then rm -f "$OUT/liblua50.a"; ar rcs "$OUT/liblua50.a" $OBJS; fi
+if [ -n "$CHANGED" ] || [ ! -f "$OUT/liblua50.a" ]; then rm -f "$OUT/liblua50.a"; ${AR:-ar} rcs "$OUT/liblua50.a" $OBJS; fi

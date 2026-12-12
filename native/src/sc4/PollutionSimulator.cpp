@@ -871,7 +871,12 @@ static cRZRandomSuper& EffectRandom() {
         const std::time_t now = platform::CalendarNow();
         std::tm local{};
         localtime_r(&now, &local);
-        return static_cast<std::uint32_t>(static_cast<std::int64_t>(now) + local.tm_gmtoff) ^ 0x4c09c4d3u;
+#if defined(_WIN32)   // no tm_gmtoff: the local time read as UTC, less now, is the same offset
+        const std::int64_t offset = static_cast<std::int64_t>(_mkgmtime(&local)) - static_cast<std::int64_t>(now);
+#else
+        const std::int64_t offset = local.tm_gmtoff;
+#endif
+        return static_cast<std::uint32_t>(static_cast<std::int64_t>(now) + offset) ^ 0x4c09c4d3u;
     }());
     return random;
 }

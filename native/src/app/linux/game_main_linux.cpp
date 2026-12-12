@@ -2772,7 +2772,12 @@ int RunScenario(const std::string& path) {
             if (app) app->GetAppPreferencesFilePath(path);
             struct stat info {};
             if (app && stat(path.ToChar(), &info) == 0)
-                std::printf("prefsfile: %s mtime %lld.%09ld\n", path.ToChar(), static_cast<long long>(info.st_mtim.tv_sec), static_cast<long>(info.st_mtim.tv_nsec));
+                std::printf("prefsfile: %s mtime %lld.%09ld\n", path.ToChar(), static_cast<long long>(info.st_mtime),
+#if defined(_WIN32)
+                            0L);   // whole seconds on Windows
+#else
+                            static_cast<long>(info.st_mtim.tv_nsec));
+#endif
             else
                 std::printf("prefsfile: %s missing\n", path.ToChar());
         } else if (command == "plugincopy") {   // plugincopy FILE|- CLSID [MS]: whether class CLSID is known, then FILE copied into the user plugin folder (written, then closed; "-" copies nothing) and frames run until the class is known (MS, default 8000)

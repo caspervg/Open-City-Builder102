@@ -11,6 +11,7 @@ ARG JPEG_TAG=3.2.1
 ARG MPG123_VERSION=1.34.1
 ARG EPOXY_TAG=1.5.10
 ENV TRIPLE=x86_64-w64-mingw32 PREFIX=/opt/deps
+SHELL ["/bin/bash", "-c"]   # bash: printf below writes \x27 quotes for the meson cross file
 RUN apt-get update -q && apt-get install -y -q --no-install-recommends git cmake ninja-build pkg-config nasm meson xxd wget bzip2 python3 \
  && rm -rf /var/lib/apt/lists/*
 # a CMake toolchain file for the cross builds
@@ -22,7 +23,7 @@ ENV PKG_CONFIG_LIBDIR=/opt/deps/lib/pkgconfig PKG_CONFIG_SYSROOT_DIR=/
 ARG CM="-G Ninja -DCMAKE_TOOLCHAIN_FILE=/opt/mingw.cmake -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/opt/deps -DBUILD_SHARED_LIBS=OFF"
 RUN git clone -q --depth 1 --branch ${ZLIB_TAG} https://github.com/madler/zlib.git /src/zlib \
  && cmake -S /src/zlib -B /src/zlib/b $CM -DZLIB_BUILD_EXAMPLES=OFF && cmake --build /src/zlib/b -j 8 && cmake --install /src/zlib/b \
- && rm -f /opt/deps/lib/libzlib.dll.a /opt/deps/bin/libzlib*.dll && cp /opt/deps/lib/libzlibstatic.a /opt/deps/lib/libz.a && rm -rf /src/zlib
+ && rm -f /opt/deps/lib/libz.dll.a /opt/deps/bin/*zlib*.dll /opt/deps/bin/libz*.dll && cp /opt/deps/lib/libzs.a /opt/deps/lib/libz.a && rm -rf /src/zlib
 RUN git clone -q --depth 1 --branch ${PNG_TAG} https://github.com/pnggroup/libpng.git /src/png \
  && cmake -S /src/png -B /src/png/b $CM -DPNG_SHARED=OFF -DPNG_TESTS=OFF -DPNG_TOOLS=OFF && cmake --build /src/png/b -j 8 && cmake --install /src/png/b && rm -rf /src/png
 RUN git clone -q --depth 1 --branch ${FREETYPE_TAG} https://gitlab.freedesktop.org/freetype/freetype.git /src/ft \
@@ -30,7 +31,7 @@ RUN git clone -q --depth 1 --branch ${FREETYPE_TAG} https://gitlab.freedesktop.o
  && cmake --build /src/ft/b -j 8 && cmake --install /src/ft/b && rm -rf /src/ft
 RUN git clone -q --depth 1 --branch ${JPEG_TAG} https://github.com/libjpeg-turbo/libjpeg-turbo.git /src/jpeg \
  && cmake -S /src/jpeg -B /src/jpeg/b $CM -DENABLE_SHARED=OFF -DWITH_TURBOJPEG=OFF && cmake --build /src/jpeg/b -j 8 && cmake --install /src/jpeg/b && rm -rf /src/jpeg
-RUN wget -qO /tmp/mpg123.tar.bz2 https://www.mpg123.de/download/mpg123-${MPG123_VERSION}.tar.bz2 && mkdir /src && tar -C /src -xjf /tmp/mpg123.tar.bz2 \
+RUN wget -qO /tmp/mpg123.tar.bz2 https://www.mpg123.de/download/mpg123-${MPG123_VERSION}.tar.bz2 && mkdir -p /src && tar -C /src -xjf /tmp/mpg123.tar.bz2 \
  && cd /src/mpg123-${MPG123_VERSION} && ./configure --host=$TRIPLE --prefix=/opt/deps --disable-shared --enable-static --disable-components --enable-libmpg123 \
  && make -j8 && make install && cd / && rm -rf /src/mpg123-* /tmp/mpg123.tar.bz2
 RUN git clone -q --depth 1 --branch ${EPOXY_TAG} https://github.com/anholt/libepoxy.git /src/epoxy \

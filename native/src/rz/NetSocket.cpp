@@ -1,10 +1,14 @@
 #include "rz/NetSocket.h"
 
 #include <cstring>
+#if defined(_WIN32)   // the Windows build: Winsock (the game's own socket layer; WSAStartup runs at program start)
+#include "ocb_windows.h"
+#else
 #include <sys/ioctl.h>
 #include <sys/select.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#endif
 
 #include "platform/WinCompat.h"
 
@@ -262,13 +266,13 @@ std::uint32_t cRZNetSocket::IsReadableAndOrWritable(std::uint32_t waitMode, std:
 }
 
 bool cRZNetSocket::SetIntOption(int level, int option, int value) {
-    if (::setsockopt(static_cast<int>(socket_), level, option, &value, 4) == 0) return true;
+    if (::setsockopt(static_cast<int>(socket_), level, option, reinterpret_cast<const char*>(&value), 4) == 0) return true;
     return Fail();
 }
 
 bool cRZNetSocket::GetIntOption(int level, int option, int& value) {
     socklen_t length = 4;
-    if (::getsockopt(static_cast<int>(socket_), level, option, &value, &length) == 0) return true;
+    if (::getsockopt(static_cast<int>(socket_), level, option, reinterpret_cast<char*>(&value), &length) == 0) return true;
     return false;
 }
 
@@ -276,8 +280,13 @@ bool cRZNetSocket::SetBroadcastOption(bool on) { return SetIntOption(kSolSocket,
 bool cRZNetSocket::SetDebugOption(bool on) { return SetIntOption(kSolSocket, kSoDebug, on); }           // @ 0x10079bfbc
 
 bool cRZNetSocket::SetLingerOption(bool on, std::uint32_t seconds) {   // @ 0x10079c016
+#if defined(_WIN32)   // Winsock's linger is two u_shorts, as the original passed it
+    linger option{static_cast<u_short>(on), static_cast<u_short>(seconds & 0xffff)};
+    if (::setsockopt(static_cast<int>(socket_), kSolSocket, kSoLinger, reinterpret_cast<const char*>(&option), sizeof option) == 0) return true;
+#else
     std::uint32_t option[2] = {on, seconds & 0xffff};
     if (::setsockopt(static_cast<int>(socket_), kSolSocket, kSoLinger, option, 8) == 0) return true;
+#endif
     return Fail();
 }
 
@@ -299,11 +308,19 @@ bool cRZNetSocket::GetBroadcastOption(bool& on) { int v; return GetIntOption(kSo
 bool cRZNetSocket::GetDebugOption(bool& on) { int v; return GetIntOption(kSolSocket, kSoDebug, v) && Truth(v, on); }           // @ 0x10079c3f8
 
 bool cRZNetSocket::GetLingerOption(bool& on, std::uint32_t& seconds) {   // @ 0x10079c45c
+#if defined(_WIN32)
+    linger option{};
+    socklen_t length = sizeof option;
+    if (::getsockopt(static_cast<int>(socket_), kSolSocket, kSoLinger, reinterpret_cast<char*>(&option), &length) != 0) return false;
+    on = option.l_onoff != 0;
+    seconds = option.l_linger;
+#else
     std::uint32_t option[2] = {};
     socklen_t length = 8;
     if (::getsockopt(static_cast<int>(socket_), kSolSocket, kSoLinger, option, &length) != 0) return false;
     on = option[0] != 0;
     seconds = option[1];
+#endif
     return true;
 }
 
@@ -346,7 +363,7 @@ cRZNetStreamSocket::~cRZNetStreamSocket() = default;   // @ 0x10079d662
 
 bool cRZNetStreamSocket::ReceiveWith(void* buffer, int& size, int flags) {
     if (size == 0) return true;
-    const ssize_t received = ::recv(static_cast<int>(socket_), buffer, static_cast<std::size_t>(static_cast<std::int64_t>(size)), flags);
+    const ssize_t received = ::recv(static_cast<int>(socket_), static_cast<char*>(buffer), static_cast<std::size_t>(static_cast<std::int64_t>(size)), flags);
     if (received == 0) {   // the peer closed the connection
         size = 0;
         error_.value_ = 0x1e;
@@ -366,7 +383,7 @@ bool cRZNetStreamSocket::ReceiveWith(void* buffer, int& size, int flags) {
 
 bool cRZNetStreamSocket::Read(void* buffer, int& size) {   // @ 0x10079c86c
     if (size <= 0) return false;
-    const ssize_t received = ::recv(static_cast<int>(socket_), buffer, static_cast<std::size_t>(size), 0);
+    const ssize_t received = ::recv(static_cast<int>(socket_), static_cast<char*>(buffer), static_cast<std::size_t>(size), 0);
     if (received == 0) {
         size = 0;
         error_.value_ = 0x1e;
@@ -389,7 +406,7 @@ bool cRZNetStreamSocket::ReadOOB(void* buffer, int& size) { return ReceiveWith(b
 
 bool cRZNetStreamSocket::Write(const void* buffer, int& size, int flags) {   // @ 0x10079c990
     if (size == 0) return true;
-    const ssize_t sent = ::send(static_cast<int>(socket_), buffer, static_cast<std::size_t>(static_cast<std::int64_t>(size)), flags);
+    const ssize_t sent = ::send(static_cast<int>(socket_), static_cast<const char*>(buffer), static_cast<std::size_t>(static_cast<std::int64_t>(size)), flags);
     if (sent == -1) {
         const int error = WSAError();
         size = 0;
