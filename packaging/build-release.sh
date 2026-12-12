@@ -46,23 +46,6 @@ install -m 644 "$R/LICENSE" "$STAGE/LICENSE"
 echo "== tarball"
 tar -C "$OUT/stage" --owner=0 --group=0 -czf "$OUT/open-city-builder-$V-linux-x64.tar.gz" open-city-builder
 
-echo "== musl"
-MIMAGE=ocb-build-musl:3.22
-taskset -c "$CPUS" nice -n 10 podman build -q -t $MIMAGE -f "$P/build-musl.Containerfile" "$P" > /dev/null
-taskset -c "$CPUS" nice -n 10 podman run --rm --network none -v "$R:/w" -w /w/native $MIMAGE bash -c '
-  set -e
-  LIBS="$(pkg-config --static --libs sdl3) $(pkg-config --static --libs libavformat libavcodec libswscale libswresample libavutil)"
-  LIBS="$LIBS -L/opt/deps/lib -Wl,-Bstatic -ljpeg -lmpg123 -Wl,-Bdynamic -lm $(pkg-config --libs epoxy freetype2 libpng zlib)"
-  OCB_VARIANT=musl JOBS='"$NCPU"' WERROR=1 OCB_LINK_LIBS="$LIBS" bash scripts/build_linux_game.sh release
-  objcopy --strip-debug --strip-unneeded build/sc4_game_linux_release_musl build/sc4_game_linux_release_musl.stripped'
-MSTAGE="$OUT/stage-musl/open-city-builder"; mkdir -p "$MSTAGE"
-publish_launcher linux-musl-x64 "launcher-musl"
-cp "$OUT/launcher-musl/open-city-builder" "$OUT/launcher-musl/"*.so "$MSTAGE/"
-install -m 755 "$R/native/build/sc4_game_linux_release_musl.stripped" "$MSTAGE/sc4_game_linux"
-for f in "$ID.desktop" "$ID.png" LICENSE; do cp "$STAGE/$f" "$MSTAGE/"; done
-tar -C "$OUT/stage-musl" --owner=0 --group=0 -czf "$OUT/open-city-builder-$V-linux-musl-x64.tar.gz" open-city-builder
-rm -rf "$OUT/launcher-musl"
-
 echo "== AppImage"
 A="$OUT/AppDir"; rm -rf "$A"; mkdir -p "$A/usr/lib"
 cp -a "$STAGE/." "$A/"; rm "$A/LICENSE"
@@ -113,5 +96,24 @@ Description: City building on Linux, on your own copy of the game
 CONTROL
 dpkg-deb --root-owner-group --build "$D" "$OUT/open-city-builder_${V}_amd64.deb" > /dev/null
 rm -rf "$D" "$OUT/launcher"
+if [ "${SKIP_MUSL:-0}" != 1 ]; then
+echo "== musl"
+MIMAGE=ocb-build-musl:3.22
+taskset -c "$CPUS" nice -n 10 podman build -q -t $MIMAGE -f "$P/build-musl.Containerfile" "$P" > /dev/null
+taskset -c "$CPUS" nice -n 10 podman run --rm --network none -v "$R:/w" -w /w/native $MIMAGE bash -c '
+  set -e
+  LIBS="$(pkg-config --static --libs sdl3) $(pkg-config --static --libs libavformat libavcodec libswscale libswresample libavutil)"
+  LIBS="$LIBS -L/opt/deps/lib -Wl,-Bstatic -ljpeg -lmpg123 -Wl,-Bdynamic -lm $(pkg-config --libs epoxy freetype2 libpng zlib)"
+  OCB_VARIANT=musl JOBS='"$NCPU"' WERROR=1 OCB_LINK_LIBS="$LIBS" bash scripts/build_linux_game.sh release
+  objcopy --strip-debug --strip-unneeded build/sc4_game_linux_release_musl build/sc4_game_linux_release_musl.stripped'
+MSTAGE="$OUT/stage-musl/open-city-builder"; mkdir -p "$MSTAGE"
+publish_launcher linux-musl-x64 "launcher-musl"
+cp "$OUT/launcher-musl/open-city-builder" "$OUT/launcher-musl/"*.so "$MSTAGE/"
+install -m 755 "$R/native/build/sc4_game_linux_release_musl.stripped" "$MSTAGE/sc4_game_linux"
+for f in "$ID.desktop" "$ID.png" LICENSE; do cp "$STAGE/$f" "$MSTAGE/"; done
+tar -C "$OUT/stage-musl" --owner=0 --group=0 -czf "$OUT/open-city-builder-$V-linux-musl-x64.tar.gz" open-city-builder
+rm -rf "$OUT/launcher-musl"
+fi
+
 ( cd "$OUT" && sha256sum *.tar.gz *.deb *.AppImage > SHA256SUMS )
 ls -la "$OUT"
