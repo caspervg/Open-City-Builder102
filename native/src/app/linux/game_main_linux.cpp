@@ -211,6 +211,10 @@ std::unique_ptr<native::WinMgr> gMgr;
 // SC4_SCRIPTPRESENT=1: a scenario run shows its window and presents every frame, so its frames are paced like the interactive
 // loop's (the swap) instead of by the 4 ms nap.
 bool gScriptPresent = false;
+// A scenario or shot run (no player): only the scenario verb `focus` changes the window focus. A real focus change of the
+// hidden window under Xvfb comes or not with the machine's load, and the game pauses on focus loss (a gate kit sat paused).
+bool gScripted = false;
+constexpr Sint32 kScriptedFocus = 0x0cb5;   // SDL_Event window.data1 of the focus verb's events
 void Present();
 float GameToWindowX(float x);   // a game point in window points (where FramePlacement puts the frame)
 float GameToWindowY(float y);
@@ -1695,6 +1699,10 @@ void HandleEvent(const SDL_Event& e) {
     switch (e.type) {
     case SDL_EVENT_QUIT: case SDL_EVENT_WINDOW_CLOSE_REQUESTED: gQuit = true; break;
     case SDL_EVENT_WINDOW_FOCUS_GAINED: case SDL_EVENT_WINDOW_FOCUS_LOST:
+        if (gScripted && e.window.data1 != kScriptedFocus) {
+            std::printf("focus: the window's real focus %s ignored (a scenario run: the focus verb sets it)\n", e.type == SDL_EVENT_WINDOW_FOCUS_GAINED ? "gain" : "loss");
+            break;
+        }
         // The Windows canvas sends the main window 0x4348b111 (data1 = has focus) on activation; cWinSC4App passes it to
         // the app (pause on focus loss) and rebroadcasts it (the sound manager pauses its voices).
         if (gAppWindow) {
@@ -2031,6 +2039,7 @@ int RunScenario(const std::string& path) {
             SDL_Event e{};
             e.type = gained ? SDL_EVENT_WINDOW_FOCUS_GAINED : SDL_EVENT_WINDOW_FOCUS_LOST;
             e.window.windowID = SDL_GetWindowID(gWindow);
+            e.window.data1 = kScriptedFocus;
             SDL_PushEvent(&e); PumpEvents(); Frame(); Nap();
             std::printf("focus %d\n", gained ? 1 : 0);
         } else if (command == "drawsystem") {   // drawsystem: the framework's draw system service, its cache clock, its GL buffer caches (resident ones hold textures)
@@ -3825,6 +3834,7 @@ int main(int argc, char** argv) {
     }
     native::SetGameArguments(gameArguments);
     const bool interactive = shot.empty() && scenario.empty();
+    gScripted = !interactive;
     gInteractive = interactive;
     // A scenario or a shot starts at the region screen as before unless SC4_INTRO=on asks for the intro.
     if (!interactive && gIntroSwitch.empty()) {
