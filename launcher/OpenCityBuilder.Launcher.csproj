@@ -13,6 +13,7 @@
     <VersionPrefix>0.1.0</VersionPrefix>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <InvariantGlobalization>true</InvariantGlobalization>
+    <ApplicationIcon>../art/logo.ico</ApplicationIcon>   <!-- the Windows .exe icon (the logo PNG inside an .ico) -->
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="12.1.4" />

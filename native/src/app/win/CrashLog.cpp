@@ -6,7 +6,6 @@
 #include "platform/CrashLog.h"
 
 #include "ocb_windows.h"
-#include <dbghelp.h>
 
 #include <algorithm>
 #include <cstdio>

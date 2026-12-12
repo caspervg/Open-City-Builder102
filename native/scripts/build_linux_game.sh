@@ -97,6 +97,12 @@ if [ "$MODE" = windows ]; then   # every library static (the image's /opt/deps),
   # binmode.o: files open in binary mode by default, as on POSIX (the sources pass no O_BINARY; text mode would turn the
   # packages' CR LF bytes into LF)
   OCB_LINK_LIBS="$($CXX_CMD -print-file-name=binmode.o) $OCB_LINK_LIBS"
+  OCB_LINK_LIBS="$OCB_LINK_LIBS -lshell32 -lole32"
+  # the icon (an .ico holding the 256 px PNG, which Windows reads since Vista) and the manifest, as a resource object
+  python3 -c "import struct,sys; p=open('../art/logo-256.png','rb').read(); sys.stdout.buffer.write(struct.pack('<HHH',0,1,1)+struct.pack('<BBBBHHII',0,0,0,0,1,32,len(p),22)+p)" > build/generated/app.ico
+  cp src/app/win/game.manifest build/generated/game.manifest
+  x86_64-w64-mingw32-windres -I build/generated src/app/win/game.rc -O coff -o $OBJ/game_res.o
+  OBJS="$OBJS $OBJ/game_res.o"
 fi
 $CXX_CMD -stdlib=libc++ $LD $OBJS $OBJ/lua50/liblua50.a ${OCB_LINK_LIBS:-$(pkg-config --libs sdl3 epoxy freetype2 libpng libjpeg libmpg123) $FFMPEG_LIBS} -o $OUT
 echo "built $OUT"

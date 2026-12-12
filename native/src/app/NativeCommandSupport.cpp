@@ -6,7 +6,6 @@
 #include <SDL3/SDL.h>
 #if defined(_WIN32)
 #include "ocb_windows.h"
-#include <psapi.h>
 #else
 #include <sys/resource.h>
 #endif

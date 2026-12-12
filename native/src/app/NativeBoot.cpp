@@ -1,6 +1,9 @@
 // Platform glue of the native Metal application (no recovered counterpart on macOS); derived from the early host.
 // The boot_probe sequence (src/tools/boot_probe.cpp) run inside the host: the recovered cSC4App spine against the real
 // game data, with the host's window manager and graphics behind the application's hooks.
+#if defined(_WIN32)
+#include "ocb_windows.h"
+#endif
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -91,8 +94,20 @@ struct Graphics final : IGraphicSystemControl {
 
 
 namespace native {
+// Windows: Documents (the game adds "SimCity 4", as the original does: Documents\SimCity 4); macOS: Application Support/Open
+// City Builder; Linux: $XDG_DATA_HOME/open-city-builder (~/.local/share/...). SC4_DOCUMENTS overrides it (the tests' sandbox).
 std::string DocumentsDirectory() {
     if (const char* forced = std::getenv("SC4_DOCUMENTS"); forced && *forced) return forced;
+#if defined(_WIN32)
+    char documents[MAX_PATH] = {};
+    if (SUCCEEDED(SHGetFolderPathA(nullptr, CSIDL_PERSONAL | CSIDL_FLAG_CREATE, nullptr, SHGFP_TYPE_CURRENT, documents))) {
+        std::string path = documents;
+        for (char& c : path) if (c == '\\') c = '/';
+        return path;
+    }
+#elif defined(__APPLE__)
+    if (const char* home = std::getenv("HOME"); home && *home) return std::string(home) + "/Library/Application Support/Open City Builder";
+#endif
     if (const char* data = std::getenv("XDG_DATA_HOME"); data && *data) return std::string(data) + "/open-city-builder";
     const char* home = std::getenv("HOME");
     return std::string(home && *home ? home : "/tmp") + "/.local/share/open-city-builder";

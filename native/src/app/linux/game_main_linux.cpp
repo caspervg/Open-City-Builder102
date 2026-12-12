@@ -8,6 +8,9 @@
 //
 // The game data: $SC4_GAME_CONTENTS (a folder with GameData/ inside), else game/ in the repository (platform/GameDataPath).
 #include "platform/CrashLog.h"
+#if defined(_WIN32)
+#include "ocb_windows.h"
+#endif
 #include <deque>
 #include <SDL3/SDL.h>
 #include <epoxy/gl.h>
@@ -3810,6 +3813,9 @@ static void LeakCheckAtExit() {
 }
 
 int main(int argc, char** argv) {
+#if defined(_WIN32)
+    { WSADATA winsock{}; WSAStartup(MAKEWORD(2, 2), &winsock); }   // the game's socket layer (cRZNetSocket) needs Winsock started
+#endif
     platform::MarkMainThread();
     platform::FixedStepState();       // SC4_FIXEDSTEP: the counted clock belongs to this thread
     native::StartParallelPasses();    // the worker pool behind jobs::ParallelFor (SC4_THREADS=0: none)

@@ -1,0 +1,4 @@
+// The game executable's resources: its icon (made from art/logo-256.png by the build) and its manifest.
+#include <winuser.h>
+1 ICON "app.ico"
+CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "game.manifest"
