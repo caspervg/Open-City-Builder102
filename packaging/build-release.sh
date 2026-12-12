@@ -104,7 +104,9 @@ taskset -c "$CPUS" nice -n 10 podman run --rm --network none -v "$R:/w" -w /w/na
   set -e
   LIBS="$(pkg-config --static --libs sdl3) $(pkg-config --static --libs libavformat libavcodec libswscale libswresample libavutil)"
   LIBS="$LIBS -L/opt/deps/lib -Wl,-Bstatic -ljpeg -lmpg123 -Wl,-Bdynamic -lm $(pkg-config --libs epoxy freetype2 libpng zlib)"
-  OCB_VARIANT=musl JOBS='"$NCPU"' WERROR=1 OCB_LINK_LIBS="$LIBS" bash scripts/build_linux_game.sh release
+  # Alpine: -static-libstdc++ takes libc++.a without libc++abi.a, so both are named after the objects (unwinding: libgcc_s)
+  LIBS="$LIBS -Wl,-Bstatic -lc++ -lc++abi -Wl,-Bdynamic -lgcc_s"
+  OCB_VARIANT=musl OCB_RELEASE_LD=-nostdlib++ JOBS='"$NCPU"' WERROR=1 OCB_LINK_LIBS="$LIBS" bash scripts/build_linux_game.sh release
   objcopy --strip-debug --strip-unneeded build/sc4_game_linux_release_musl build/sc4_game_linux_release_musl.stripped'
 MSTAGE="$OUT/stage-musl/open-city-builder"; mkdir -p "$MSTAGE"
 publish_launcher linux-musl-x64 "launcher-musl"

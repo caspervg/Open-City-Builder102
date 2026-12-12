@@ -7,7 +7,8 @@
 #   scripts/build_linux_game.sh release      the packaged build (packaging/build-release.sh, in its container): build/sc4_game_linux_release,
 #                                            the same optimization as the dev build (the one every kit runs), libc++ linked statically,
 #                                            the libraries from $OCB_LINK_LIBS (the container's static SDL3 / FFmpeg / libjpeg / libmpg123);
-#                                            OCB_VARIANT=musl: its own objects and output (_musl), built against musl's headers
+#                                            OCB_VARIANT=musl: its own objects and output (_musl), built against musl's headers;
+#                                            OCB_RELEASE_LD replaces -static-libstdc++ (musl: -nostdlib++, the archives in the libraries)
 #   JOBS=N scripts/build_linux_game.sh      N parallel compiles (default: a quarter of the cores, so the desktop stays usable)
 #   WERROR=1 scripts/build_linux_game.sh    any compiler warning fails the build (the gate builds this way)
 #   SC4_GAME_CONTENTS=<folder with GameData/> build/sc4_game_linux [--shot out.png [--frames N] | --script scenario.txt]
@@ -17,7 +18,7 @@ set -e
 cd "$(dirname "$0")/.."
 MODE=${1:-fast}
 if [ "$MODE" = debug ]; then OBJ=build/linux_obj_debug; OUT=build/sc4_game_linux_debug; OPT="-O0 -g -fno-omit-frame-pointer -fsanitize=address -DOCB_THREADCHECK"; LD="-fsanitize=address"
-elif [ "$MODE" = release ]; then OBJ=build/linux_obj_release${OCB_VARIANT:+_$OCB_VARIANT}; OUT=build/sc4_game_linux_release${OCB_VARIANT:+_$OCB_VARIANT}; OPT="-O1 -g"; LD="-static-libstdc++ -Wl,--as-needed"
+elif [ "$MODE" = release ]; then OBJ=build/linux_obj_release${OCB_VARIANT:+_$OCB_VARIANT}; OUT=build/sc4_game_linux_release${OCB_VARIANT:+_$OCB_VARIANT}; OPT="-O1 -g"; LD="${OCB_RELEASE_LD:--static-libstdc++} -Wl,--as-needed"
 elif [ "$MODE" = cover ]; then OBJ=build/linux_obj_cover; OUT=build/sc4_game_linux_cover; OPT="-O1 -g -finstrument-functions"; LD=""
 else OBJ=build/linux_obj; OUT=build/sc4_game_linux; OPT="-O1 -g"; LD=""; fi
 mkdir -p $OBJ
