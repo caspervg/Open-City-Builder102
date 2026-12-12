@@ -195,7 +195,11 @@ public:
     std::shared_ptr<sc4::TerrainTextureBinding> LoadLotTexture() override { return LoadFsh(0x912220f, 0x1abe787d); }
     // Init (i386 0x004f74a4): spTextureBindingFactory vslot 0x14 with 0xa990b2f0 -> +0x88, the grid DrawGrid lays over the terrain
     // (the FSH {0x7ab50e44, 0x1abe787d, 0xa990b2f0} in SimCity_2.dat).
-    std::shared_ptr<sc4::TerrainTextureBinding> LoadGridTexture() override { return LoadFsh(0xa990b2f0, 0x1abe787d); }
+    // The factory hands out one binding per id (the port's FSH bindings hold no deleter): loaded once, not once per city.
+    std::shared_ptr<sc4::TerrainTextureBinding> LoadGridTexture() override {
+        static const std::shared_ptr<sc4::TerrainTextureBinding> grid = LoadFsh(0xa990b2f0, 0x1abe787d);
+        return grid;
+    }
     // The grid switch's preference: SL::spPreferences byte 1, read by Init when the view was not restored from a city file and
     // written back by Shutdown (i386 0x004f74a4 / Shutdown).
     bool PreferenceDisplayGrid() const override { return SL::spPreferences && SL::spPreferences[1] != 0; }
