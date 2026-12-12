@@ -6,6 +6,7 @@
 // The services the host does not have yet are answered with "absent" (null / false), which is what the original does when
 // the service is missing: the window skips that feature and keeps going. Nothing here fakes a game behaviour.
 #pragma once
+#include "app/NativeAutoSave.h"
 #include <string>
 
 #include "app/NativeBoot.h"
@@ -62,6 +63,7 @@ public:
     void ReadyToHearMusic() override { readyToHearMusic_ = true; }
 
     // The game's -intro:<value> switch (the main program reads it from its arguments) and the intro screen (NativeIntro.cpp).
+    bool IntroVideosSetting() override { return native::IntroVideosEnabled(); }
     bool CommandLineSwitch(const char* name, std::string& value) override {
         if (std::string(name) != "intro" || !hasIntroSwitch_) return false;
         value = introSwitch_;

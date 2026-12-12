@@ -104,6 +104,8 @@ public:
     virtual cIGZWinKeyAccelerator* CreateKeyAccelerator() = 0;
     // --- (Mac i386 cWinSC4App::Init 0x004959da) the framework command line's "intro" switch: true and its value when present.
     virtual bool CommandLineSwitch(const char* name, std::string& value) { (void)name; (void)value; return false; }
+    // --- native: the Play Options' Intro Videos setting (off = as -intro:off).
+    virtual bool IntroVideosSetting() { return true; }
     // --- cWinSC4App::CreateIntroVideoScreen (i386 0x0049537c): `new cSC4WinIntroVideoScreen`. The screen and its movie player
     // are the host's (they need a movie decoder); null when it has none, and the window shows the splash screen instead.
     virtual cIGZWin* CreateIntroVideoScreen(cIGZWinMgr* mgr) { (void)mgr; return nullptr; }

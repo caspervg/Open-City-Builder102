@@ -87,7 +87,8 @@ bool cWinSC4App::Init() {   // @ 0x1006cc01e
     if (host_ && host_->CommandLineSwitch("intro", intro)) {
         for (char& c : intro) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     }
-    if (intro == "off" || !CreateIntroVideoScreen()) CreateSplashScreen();
+    // native: the Play Options' Intro Videos box off does the same as the switch
+    if (intro == "off" || (host_ && !host_->IntroVideosSetting()) || !CreateIntroVideoScreen()) CreateSplashScreen();
 
     // The graphic system (+0x168, one reference) and its 0xc47b747c view (+0x170, QueryInterface's own reference).
     if (host_) graphics_ = host_->GraphicSystem();

@@ -63,13 +63,15 @@ AutoSaveSettings ParseAutoSaveSettings(const std::string& text) {
     while (std::getline(in, line)) {
         if (line.rfind("on=", 0) == 0) settings.on = line.substr(3) == "1";
         else if (line.rfind("minutes=", 0) == 0) settings.minutes = ClampMinutes(std::atoi(line.c_str() + 8));
+        else if (line.rfind("intro=", 0) == 0) settings.introVideos = line.substr(6) != "0";
     }
     return settings;
 }
 
 std::string FormatAutoSaveSettings(const AutoSaveSettings& settings) {
     return "# Play Options: Auto Save, and the minutes of play between saves\non=" + std::string(settings.on ? "1" : "0") +
-           "\nminutes=" + std::to_string(ClampMinutes(settings.minutes)) + "\n";
+           "\nminutes=" + std::to_string(ClampMinutes(settings.minutes)) + "\n# Intro Videos at start-up\nintro=" +
+           std::string(settings.introVideos ? "1" : "0") + "\n";
 }
 
 AutoSaveSettings LoadAutoSaveSettings() {
@@ -100,8 +102,13 @@ void AutoSaveOptionsShown(cIGZWin* dialog) {
         slider->SetValue(ClampMinutes(settings.minutes) / kAutoSaveStepMinutes);
         slider->AsIGZWin()->SetNotificationTarget(dialog);
     }
+    if (gz::cIGZWinBtn* box = Child<gz::cIGZWinBtn>(dialog, kIntroVideosCheckBoxId, gz::kGZIID_cIGZWinBtn)) {
+        if (settings.introVideos) box->ToggleOn(); else box->ToggleOff();
+    }
     ShowInterval(dialog);
 }
+
+bool IntroVideosEnabled() { return Settings().introVideos; }
 
 bool AutoSaveOptionsMessage(cIGZWin* dialog, const cGZMessage& message) {
     if (message.type != kGZMsgCommand || message.param1 != gz::kGZSliderValueChanged ||
@@ -115,7 +122,8 @@ void AutoSaveOptionsAccepted(cIGZWin* dialog) {
     gz::cIGZWinBtn* box = Child<gz::cIGZWinBtn>(dialog, kAutoSaveCheckBoxId, gz::kGZIID_cIGZWinBtn);
     gz::cIGZWinSlider* slider = Child<gz::cIGZWinSlider>(dialog, kAutoSaveSliderId, gz::kGZIID_cIGZWinSlider);
     if (!box || !slider) return;   // the dialog was laid out without our rows
-    SaveAutoSaveSettings({box->IsOn(), slider->GetValue() * kAutoSaveStepMinutes});
+    gz::cIGZWinBtn* intro = Child<gz::cIGZWinBtn>(dialog, kIntroVideosCheckBoxId, gz::kGZIID_cIGZWinBtn);
+    SaveAutoSaveSettings({box->IsOn(), slider->GetValue() * kAutoSaveStepMinutes, intro ? intro->IsOn() : Settings().introVideos});
 }
 
 void TickAutoSave(double nowMs, bool mouseHeld) {
