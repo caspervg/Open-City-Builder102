@@ -1,0 +1,47 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:OpenCityBuilder.Launcher"
+        x:Class="OpenCityBuilder.Launcher.MainWindow"
+        x:DataType="local:MainWindow"
+        Title="Open City Builder" Width="640" Height="460" MinWidth="520" MinHeight="400"
+        WindowStartupLocation="CenterScreen" Icon="avares://open-city-builder/Assets/logo-256.png">
+  <Border Margin="14" CornerRadius="12" BorderBrush="{StaticResource PanelEdgeDark}" BorderThickness="2" BoxShadow="0 3 10 0 #60000000">
+   <Border Background="{StaticResource PanelBrush}" CornerRadius="10" BorderBrush="{StaticResource PanelEdgeLight}" BorderThickness="1.5">
+    <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" Margin="18,14">
+      <StackPanel Orientation="Horizontal" Spacing="12">
+        <Image Source="avares://open-city-builder/Assets/logo-256.png" Width="48" Height="48" />
+        <StackPanel VerticalAlignment="Center">
+          <TextBlock Text="Open City Builder" FontSize="22" FontWeight="Bold" Foreground="{StaticResource TextBrush}" />
+          <TextBlock Text="Choose your game folder" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource DimTextBrush}" />
+        </StackPanel>
+      </StackPanel>
+      <TextBlock Grid.Row="1" Margin="0,12,0,8" TextWrapping="Wrap" Foreground="{StaticResource DimTextBrush}"
+                 Text="Open City Builder plays on the files of your own installed copy of the game (the GOG, Steam or disc edition, run under Wine or Proton). Pick the folder that holds SimCity_1.dat." />
+      <Border Grid.Row="2" Background="{StaticResource InsetBrush}" CornerRadius="6" BorderThickness="1.5"
+              BorderBrush="{StaticResource InsetEdge}" Padding="4">
+        <Panel>
+          <ListBox x:Name="Installs" Classes="installs" Background="Transparent" ItemsSource="{Binding Found}"
+                   SelectionChanged="OnSelectionChanged" DoubleTapped="OnPlay">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="local:GameInstall">
+                <StackPanel>
+                  <TextBlock Text="{Binding Source}" FontWeight="Bold" />
+                  <TextBlock Text="{Binding Folder}" TextTrimming="PathSegmentEllipsis" FontSize="12" />
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <TextBlock x:Name="Empty" IsVisible="False" Margin="12" TextWrapping="Wrap" Foreground="{StaticResource FieldText}"
+                     VerticalAlignment="Center" HorizontalAlignment="Center" TextAlignment="Center" />
+        </Panel>
+      </Border>
+      <TextBlock Grid.Row="3" x:Name="Status" Margin="2,8,2,0" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource DimTextBrush}" />
+      <Grid Grid.Row="4" ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,12,0,0">
+        <Button Classes="sc4" Content="Browse…" Click="OnBrowse" />
+        <Button Grid.Column="2" Classes="sc4" Content="Quit" Margin="0,0,10,0" Click="OnQuit" />
+        <Button Grid.Column="3" x:Name="Play" Classes="sc4" Content="Play" IsDefault="True" IsEnabled="False" Click="OnPlay" />
+      </Grid>
+    </Grid>
+   </Border>
+  </Border>
+</Window>

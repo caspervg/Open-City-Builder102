@@ -1,0 +1,66 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="OpenCityBuilder.Launcher.App"
+             RequestedThemeVariant="Light">
+  <Application.Resources>
+    <!-- The game's own dialogs, sampled from captures of the GOG Windows build (scratch/s72/orig_c1_full.png, orig_box_states.png):
+         a near-white panel in a steel-blue rim, dark blue-grey text, pale rounded buttons with bold labels, steel text fields,
+         the menus' translucent slate frame. -->
+    <SolidColorBrush x:Key="PanelBrush" Color="#EFF0F2" />
+    <SolidColorBrush x:Key="PanelEdgeLight" Color="#76A1C3" />
+    <SolidColorBrush x:Key="PanelEdgeDark" Color="#617088" />
+    <SolidColorBrush x:Key="InsetBrush" Color="#ADBAC9" />
+    <SolidColorBrush x:Key="InsetEdge" Color="#DBDFEC" />
+    <SolidColorBrush x:Key="TextBrush" Color="#243A5A" />
+    <SolidColorBrush x:Key="DimTextBrush" Color="#485875" />
+    <SolidColorBrush x:Key="FieldText" Color="#232427" />
+    <SolidColorBrush x:Key="AccentText" Color="#243A5A" />
+    <LinearGradientBrush x:Key="WindowBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+      <GradientStop Offset="0" Color="#8F9FB0" />
+      <GradientStop Offset="1" Color="#7487A5" />
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="ButtonBrush" Color="#F3FBF7" />
+    <SolidColorBrush x:Key="ButtonHoverBrush" Color="#DFEBF6" />
+    <SolidColorBrush x:Key="ButtonEdge" Color="#888DAD" />
+  </Application.Resources>
+  <Application.Styles>
+    <FluentTheme />
+    <Style Selector="Window">
+      <Setter Property="Background" Value="{StaticResource WindowBrush}" />
+      <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+    </Style>
+    <Style Selector="Button.sc4">
+      <Setter Property="Background" Value="{StaticResource ButtonBrush}" />
+      <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource ButtonEdge}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="Padding" Value="18,6" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="MinWidth" Value="96" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.sc4:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource ButtonHoverBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource PanelEdgeLight}" />
+      <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+    </Style>
+    <Style Selector="Button.sc4:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#E3E6EA" />
+      <Setter Property="Foreground" Value="#9AA5B6" />
+    </Style>
+    <Style Selector="ListBox.installs ListBoxItem">
+      <Setter Property="Padding" Value="10,6" />
+      <Setter Property="CornerRadius" Value="5" />
+    </Style>
+    <Style Selector="ListBox.installs ListBoxItem">
+      <Setter Property="Foreground" Value="{StaticResource FieldText}" />
+    </Style>
+    <Style Selector="ListBox.installs ListBoxItem:selected /template/ ContentPresenter">
+      <Setter Property="Background" Value="#CDDFE8" />
+    </Style>
+    <Style Selector="ListBox.installs ListBoxItem:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#C2D0DC" />
+    </Style>
+  </Application.Styles>
+</Application>

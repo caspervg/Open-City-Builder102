@@ -158,7 +158,6 @@ bool RunBoot(bool verbose, bool keepAlive, gd::cIGZGDriver* driver, const std::f
     int failures = 0;
     auto Step = [&](const char* name, bool ok) { std::printf("[%s] %s\n", ok ? "OK" : "FAIL", name); std::fflush(stdout); if (!ok) ++failures; };
 
-    const std::string bundle = platform::GameContentsDir();
     // The game's documents (preferences, regions, saved cities): $XDG_DATA_HOME/open-city-builder (~/.local/share/...),
     // kept between runs. SC4_DOCUMENTS overrides it (the tests point it into their sandbox).
     static const std::string docs = DocumentsDirectory();
@@ -216,7 +215,7 @@ bool RunBoot(bool verbose, bool keepAlive, gd::cIGZGDriver* driver, const std::f
     app->StartupHooks().messageBox = [](const std::string& text, const std::string&) { std::printf("  alert: %s\n", text.c_str()); };
     app->StartupHooks().initializeManager = [](const char* name, cIGZUnknown*) { std::printf("  init %s\n", name); };
     app->StartupHooks().fileSystemDirectories = [&](sc4::FileSystemDirectories& d) {
-        d.appDirectory = bundle + "/MacOS/"; d.dataDirectory = bundle + "/GameData/";
+        d.appDirectory = platform::GameAppDir(); d.dataDirectory = platform::GameDataDir();
         // The CD directories come from the file system service, as cSC4App::PreFrameWorkInit (Windows 0x00452360) reads them:
         // without a game disc its search (Windows 0x00890e98) leaves them empty.
         cIGZFileSystem* files = RZ::FS();
@@ -224,7 +223,7 @@ bool RunBoot(bool verbose, bool keepAlive, gd::cIGZGDriver* driver, const std::f
         d.cdDataDirectory = files ? files->CDDataDirectory() : "";
         return true;
     };
-    app->StartupHooks().bundleGameDataDirectory = [&] { return bundle + "/GameData"; };
+    app->StartupHooks().bundleGameDataDirectory = [] { std::string d = platform::GameDataDir(); d.pop_back(); return d; };
     // The window location saver, the feature manager, the tool tip manager and the missing plugin reporter are the recovered
     // classes (NativeAppServices.cpp); the nation is created by the application (NativeRegion).
     InstallAppServices(*app);
@@ -244,13 +243,11 @@ bool RunBoot(bool verbose, bool keepAlive, gd::cIGZGDriver* driver, const std::f
     // read the data directory from it; the application keeps taking its own directories from the hook above.
     {
         static struct final : IFileSystemHost {
-            std::string bundle;
-            std::string CurrentAppPath() override { return bundle + "/MacOS/SimCity 4"; }
-            bool BundleGameDataPath(std::string& path) override { path = bundle + "/GameData"; return true; }
+            std::string CurrentAppPath() override { return platform::GameAppPath(); }
+            bool BundleGameDataPath(std::string& path) override { path = platform::GameDataDir(); path.pop_back(); return true; }
             std::string FindCDROM(const std::string&) override { return {}; }   // no CD
             std::string AppObjectName() override { return "SimCity 4"; }
         } files;
-        files.bundle = bundle;
         SetFileSystemHost(&files);
         app->SetServiceFactory("cGZFileSystem", []() -> cIGZUnknown* { return static_cast<cIGZFileSystem*>(new cGZFileSystem()); });
     }

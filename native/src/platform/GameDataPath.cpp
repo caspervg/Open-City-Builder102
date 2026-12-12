@@ -52,6 +52,21 @@ std::string GameContentsDir() {
     return found;
 }
 
-std::string GameDataDir() { return GameContentsDir() + "/GameData/"; }
+namespace {
+// $SC4_GAME_DIR without its trailing slashes; empty when unset
+const std::string& PcGameDir() {
+    static const std::string dir = [] {
+        std::string d;
+        if (const char* env = std::getenv("SC4_GAME_DIR"); env && *env) d = env;
+        while (d.size() > 1 && d.back() == '/') d.pop_back();
+        return d;
+    }();
+    return dir;
+}
+}  // namespace
+
+std::string GameDataDir() { return PcGameDir().empty() ? GameContentsDir() + "/GameData/" : PcGameDir() + "/"; }
+std::string GameAppDir() { return PcGameDir().empty() ? GameContentsDir() + "/MacOS/" : PcGameDir() + "/Apps/"; }
+std::string GameAppPath() { return GameAppDir() + (PcGameDir().empty() ? "SimCity 4" : "SimCity 4.exe"); }
 
 }  // namespace platform

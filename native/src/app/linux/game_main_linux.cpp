@@ -3938,6 +3938,14 @@ int main(int argc, char** argv) {
     SDL_GL_SetSwapInterval(1);
     std::printf("gl: %s / %s\n", reinterpret_cast<const char*>(glGetString(GL_RENDERER)), reinterpret_cast<const char*>(glGetString(GL_VERSION)));
     std::printf("game data: %s\n", platform::GameDataDir().c_str());
+    if (std::error_code missing; !std::filesystem::exists(platform::GameDataDir() + "SimCity_1.dat", missing)) {
+        // started without the launcher (open-city-builder), or the folder it was given has gone
+        const std::string text = "The game's files were not found in " + platform::GameDataDir() +
+                                 "\n\nStart Open City Builder from its launcher (open-city-builder) to choose your game folder.";
+        std::fprintf(stderr, "%s\n", text.c_str());
+        if (interactive) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Open City Builder", text.c_str(), gWindow);
+        return 3;
+    }
     if (interactive) SDL_StartTextInput(gWindow);
     native::SetDisplayModeHost({FullscreenSizes, CurrentDisplayMode, ApplyDisplayMode});
 

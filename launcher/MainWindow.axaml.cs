@@ -1,0 +1,75 @@
+using System.Collections.ObjectModel;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
+using Avalonia.Threading;
+
+namespace OpenCityBuilder.Launcher;
+
+public partial class MainWindow : Window
+{
+    public ObservableCollection<GameInstall> Found { get; } = [];
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        DataContext = this;
+        Status.Text = "Looking for the game…";
+        _ = ScanAsync();
+    }
+
+    async Task ScanAsync()
+    {
+        string? saved = LauncherSettings.Load().GameFolder;
+        List<GameInstall> installs = await Task.Run(() => GameLocator.FindInstalls());   // file system walk: off the UI thread
+        bool savedValid = saved is not null && await Task.Run(() => GameLocator.IsGameFolder(saved));
+        if (savedValid && !installs.Any(i => i.Folder == saved)) installs.Insert(0, new GameInstall(saved!, "Chosen before"));
+        foreach (GameInstall install in installs) Found.Add(install);
+        Empty.IsVisible = Found.Count == 0;
+        Empty.Text = "No installed copy was found in Steam or in a Wine prefix.\nUse Browse… to pick its folder.";
+        Status.Text = saved is not null && !savedValid ? "The folder chosen before is gone or incomplete: " + saved
+                    : Found.Count == 0 ? "" : Found.Count == 1 ? "Found one installed copy." : $"Found {Found.Count} installed copies.";
+        if (Found.Count > 0) Installs.SelectedIndex = savedValid ? Found.ToList().FindIndex(i => i.Folder == saved) : 0;
+    }
+
+    void OnSelectionChanged(object? sender, SelectionChangedEventArgs e) => Play.IsEnabled = Installs.SelectedItem is GameInstall;
+
+    async void OnBrowse(object? sender, RoutedEventArgs e)
+    {
+        IReadOnlyList<IStorageFolder> picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = "Choose the game folder (the one with SimCity_1.dat)",
+            AllowMultiple = false,
+        });
+        if (picked.Count == 0 || picked[0].TryGetLocalPath() is not { } path) return;
+        Status.Text = "Checking " + path + "…";
+        string? folder = await Task.Run(() => GameLocator.FindGameFolderBelow(path));
+        if (folder is null)
+        {
+            Status.Text = "No game files in " + path + ". Pick the folder that holds SimCity_1.dat and the Apps folder.";
+            return;
+        }
+        GameInstall? install = Found.FirstOrDefault(i => i.Folder == folder);
+        if (install is null) { install = new GameInstall(folder, "Chosen folder"); Found.Insert(0, install); }
+        Empty.IsVisible = false;
+        Installs.SelectedItem = install;
+        Status.Text = folder == path ? "" : "Found the game in " + folder;
+    }
+
+    void OnPlay(object? sender, RoutedEventArgs e)
+    {
+        if (Installs.SelectedItem is not GameInstall install) return;
+        try
+        {
+            new LauncherSettings { GameFolder = install.Folder }.Save();
+            GameStarter.Start(install.Folder, Program.GameArguments);
+            Close();
+        }
+        catch (Exception ex)
+        {
+            Status.Text = "The game could not start: " + ex.Message;
+        }
+    }
+
+    void OnQuit(object? sender, RoutedEventArgs e) => Close();
+}
