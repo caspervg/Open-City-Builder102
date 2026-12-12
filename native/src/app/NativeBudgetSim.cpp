@@ -156,6 +156,7 @@ struct BudgetServices final : sc4::IBudgetSimServices {
             exemplar = static_cast<cISCResExemplar*>(resource)->AsISCPropertyHolder();
         if (!exemplar) std::fprintf(stderr, "budget: tuning exemplar %08x not found, defaults stand\n", kBudgetTuningKey.instance);
         sim->ReadSimulatorTunableValues(exemplar);
+        if (exemplar) exemplar->Release();   // the read copies the values (the lookup gave one reference)
         if (std::getenv("SC4_DEBUG")) {
             std::string funds;
             for (std::int64_t f : sim->GetTunables().startingFunds) funds += " " + std::to_string(f);

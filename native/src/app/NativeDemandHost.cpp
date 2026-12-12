@@ -221,7 +221,7 @@ public:
         if (!SL::spRM->GetResource(key, 0xa52160f5, &raw, 0, nullptr) || !raw) return nullptr;
         auto* exemplar = static_cast<cISCResExemplar*>(raw);
         sc4::cISCPropertyHolder* holder = exemplar->AsISCPropertyHolder();
-        held_[holder] = exemplar;
+        held_.emplace(holder, exemplar);
         return holder;
     }
     void ReleaseExemplar(sc4::cISCPropertyHolder* holder) override {
@@ -294,7 +294,7 @@ public:
 
 private:
     static cSC4HistoryWarehouse* History() { return Com<cSC4HistoryWarehouse>(sc4::CityComponent::HistoryWarehouse, kGZCLSID_cSC4HistoryWarehouse); }
-    std::map<sc4::cISCPropertyHolder*, cISCResExemplar*> held_;
+    std::multimap<sc4::cISCPropertyHolder*, cISCResExemplar*> held_;   // one entry per acquire: the same exemplar may be held twice
     std::map<void*, DeveloperView> views_;
     // the connections stay referenced until the next request; a view per connection, stable while it lives
     void Connections(bool ofType, std::uint32_t type, std::vector<IDemandConnection*>& out) {

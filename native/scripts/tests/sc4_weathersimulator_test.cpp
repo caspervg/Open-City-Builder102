@@ -81,6 +81,8 @@ public:
         tunablesKey = key;
         tunablesFilter = filter;
         hasTunables = true;
+        tunables.AddRef();   // one reference, as the game's host hands out (the simulator releases it after the read)
+        tunables.AddRef();   // and the fixture's own, so the member is never deleted
         return &tunables;
     }
     float CitySizeX() override { return citySizeX; }

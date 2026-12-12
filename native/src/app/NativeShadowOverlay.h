@@ -11,6 +11,7 @@ namespace native {
 
 // Creates the overlay manager for this terrain and puts its drawing in the render (once per city view).
 void AttachShadowOverlay(sc4::cSC43DRender& render, sc4::cSTETerrain& terrain);
+void DetachShadowOverlay();   // the closing city's overlay manager goes (its models removed their shadows first)
 // The model maker's view of it (null before AttachShadowOverlay).
 sc4::IShadowOverlay* TheShadowOverlay();
 // What an occupant's placeable object does with the overlay ids it was given (models rebuilt / occupant hidden).

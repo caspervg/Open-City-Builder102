@@ -304,6 +304,7 @@ void ShutdownCityLighting() {
     g_inited = false;
     if (g_manager && SL::spLightingManager == static_cast<cIGZUnknown*>(static_cast<sc4::cISC4LightingManager*>(g_manager))) SL::spLightingManager = nullptr;
     if (g_manager) {
+        g_manager->Shutdown();   // as the renderer's teardown does: the notifications, the terrain map and the four colour maps go
         g_manager->Release();
         g_manager = nullptr;
     }

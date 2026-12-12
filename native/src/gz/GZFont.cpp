@@ -1,3 +1,4 @@
+#include "platform/RefTrace.h"
 #include "gz/GZFont.h"
 
 #include <algorithm>
@@ -88,10 +89,11 @@ bool cGZFont::QueryInterface(std::uint32_t iid, void** out) {   // 0x1002bb0b6
     return false;
 }
 
-std::uint32_t cGZFont::AddRef() { return ++refCount_; }   // 0x1002bb0d8
+std::uint32_t cGZFont::AddRef() { OCB_REFTRACE("cGZFont", "+1", refCount_ + 1); return ++refCount_; }   // 0x1002bb0d8
 
 // 0x1002bb0e6: the last reference shuts the font down and deletes it.
 std::uint32_t cGZFont::Release() {
+    OCB_REFTRACE("cGZFont", "-1", refCount_ - 1);
     if (refCount_ < 2) {
         Shutdown();
         delete this;

@@ -352,6 +352,11 @@ public:
     RegionCityRef* Ref() { return &ref_; }
     std::string SavePath() const { cRZString path; city_->GetCitySaveFilePath(path); return path.ToChar(); }
     void Adopt() { ref_ = static_cast<IRegionalCity*>(this); }
+    // Lets go of the adapter's own reference (taken by Adopt); it is freed here unless a caller still counts it.
+    void Disown() { ref_ = nullptr; }
+    // True when the region no longer holds the city (a closed region, or the cities a re-read replaced): the adapter's
+    // reference is the last one.
+    bool Stale() const { city_->AddRef(); return city_->Release() == 1; }
 
 private:
     cISC4RegionalCity* city_;
@@ -359,13 +364,16 @@ private:
     RegionCityRef ref_;
 };
 
-// One adapter per regional city, found by its cell. (The region's cells map every cell of a city to the same record.)
-std::map<cISC4RegionalCity*, std::unique_ptr<CityAdapter, void (*)(CityAdapter*)>> g_adapters;
+// One adapter per regional city, found by its cell. (The region's cells map every cell of a city to the same record.) Never
+// destroyed: the adapters of the last region open at exit outlive the region code they would call into.
+auto& g_adapters = *new std::map<cISC4RegionalCity*, std::unique_ptr<CityAdapter, void (*)(CityAdapter*)>>();
 
 CityAdapter* AdapterFor(cISC4RegionalCity* city) {
     auto it = g_adapters.find(city);
     if (it != g_adapters.end()) return it->second.get();
-    auto adapter = std::unique_ptr<CityAdapter, void (*)(CityAdapter*)>(new CityAdapter(city), [](CityAdapter* a) { a->AddRef(); a->Release(); });
+    // A city the screen has not seen: the region was (re)read, so the adapters of cities it let go of go with them.
+    std::erase_if(g_adapters, [](const auto& entry) { return entry.second->Stale(); });
+    auto adapter = std::unique_ptr<CityAdapter, void (*)(CityAdapter*)>(new CityAdapter(city), [](CityAdapter* a) { a->Disown(); });
     CityAdapter* raw = adapter.get();
     raw->Adopt();
     g_adapters.emplace(city, std::move(adapter));

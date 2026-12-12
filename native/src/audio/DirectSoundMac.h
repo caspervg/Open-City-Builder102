@@ -203,6 +203,7 @@ public:
     float distanceMultiplier() const { return distanceMultiplier_; }
 
     friend void AudioBufferCallback(IDirectSoundBuffer_Mac* buffer, void* queue, AudioQueueBuffer* audioBuffer);
+    const std::uint8_t* Bytes() const { return data_; }   // the byte store (pooled or private), for the device's pool cleanup
 
 private:
     void AllocateBytes(int slot, std::uint32_t bytes);

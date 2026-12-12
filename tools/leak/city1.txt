@@ -1,0 +1,12 @@
+wait-region 60000
+open-region Berlin
+wait 2000
+wait-region 60000
+open-city Konradshohe
+wait-city 120000
+wait 2000
+regionview
+wait 1000
+wait-region 60000
+wait 3000
+quit

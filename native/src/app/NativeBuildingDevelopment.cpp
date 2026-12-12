@@ -352,7 +352,7 @@ public:
         if (!SL::spRM->GetResource(key, 0xa52160f5, &raw, 0, nullptr) || !raw) return nullptr;
         auto* exemplar = static_cast<cISCResExemplar*>(raw);
         cISCPropertyHolder* holder = exemplar->AsISCPropertyHolder();
-        held_[holder] = exemplar;
+        held_.emplace(holder, exemplar);
         return holder;
     }
     void ReleaseExemplar(cISCPropertyHolder* holder) override {
@@ -478,7 +478,7 @@ public:
     }
 
 private:
-    std::map<cISCPropertyHolder*, cISCResExemplar*> held_;
+    std::multimap<cISCPropertyHolder*, cISCResExemplar*> held_;   // one entry per acquire: the same exemplar may be held twice
 };
 
 }  // namespace

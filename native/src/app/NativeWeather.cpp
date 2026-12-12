@@ -81,7 +81,7 @@ struct WeatherHost final : sc4::IWeatherHost {
     sc4::cISCPropertyHolder* SimulatorTunables(const cGZPersistResourceKey& key, std::uint32_t filter) override {
         void* resource = nullptr;
         if (!SL::spRM || !SL::spRM->GetResource(key, filter, &resource, 0, nullptr) || !resource) return nullptr;
-        return static_cast<sc4::cISCResExemplar*>(resource)->AsISCPropertyHolder();   // the simulator keeps the reference
+        return static_cast<sc4::cISCResExemplar*>(resource)->AsISCPropertyHolder();   // one reference: ReadSimulatorTunableValues releases it
     }
     float CitySizeX() override { sc4::cSC4City* c = HostCity(); return c ? static_cast<float>(c->CellCountX()) * 16.0f : 0.0f; }
     float CitySizeZ() override { sc4::cSC4City* c = HostCity(); return c ? static_cast<float>(c->CellCountZ()) * 16.0f : 0.0f; }

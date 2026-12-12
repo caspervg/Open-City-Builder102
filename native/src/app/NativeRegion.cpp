@@ -470,7 +470,7 @@ public:
         if (!SL::spRM || !SL::spRM->GetResource(key, 0xa52160f5, &raw, 0, nullptr) || !raw) return nullptr;
         auto* exemplar = static_cast<sc4::cISCResExemplar*>(raw);
         sc4::cISCPropertyHolder* holder = exemplar->AsISCPropertyHolder();
-        held_[holder] = exemplar;
+        held_.emplace(holder, exemplar);
         return holder;
     }
     void ReleaseExemplar(sc4::cISCPropertyHolder* holder) override {
@@ -492,7 +492,7 @@ public:
     void SetCitySaveFilePath(cISC4RegionalCity* city, const cIGZString& path) override { Concrete(city)->SetCitySaveFilePath(path); }
     std::int32_t CityTutorialGUID(cISC4RegionalCity* city) override { return Concrete(city)->GetTutorialGUID(); }
 private:
-    std::map<sc4::cISCPropertyHolder*, sc4::cISCResExemplar*> held_;
+    std::multimap<sc4::cISCPropertyHolder*, sc4::cISCResExemplar*> held_;   // one entry per acquire: the same exemplar may be held twice
 } g_nationHost;
 
 

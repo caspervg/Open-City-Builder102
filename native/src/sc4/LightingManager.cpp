@@ -308,13 +308,14 @@ bool cSC4LightingManager::Init() {
     if (host_) {
         if (cSC4RenderProperties* renderProperties = host_->RenderProperties())
             hillShadows_ = renderProperties->IntValue(kShadowQualityPropertyIndex) > 1;
-        cISCPropertyHolder* holder = host_->LightingProperties();
+        cISCPropertyHolder* holder = host_->LightingProperties();   // one reference, the caller's
         if (holder != properties_) {
             if (holder) holder->AddRef();
             cISCPropertyHolder* previous = properties_;
             properties_ = holder;
             if (previous) previous->Release();
         }
+        if (holder) holder->Release();   // the manager keeps its own (+0x18)
     }
     ReadProperties();
     const LightingTunables& tunables = LightingManagerTunables();

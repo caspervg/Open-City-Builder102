@@ -186,7 +186,7 @@ struct FakeHost final : ILightingHost {
         for (FakeColorMap* map : maps) delete map;
     }
 
-    cISCPropertyHolder* LightingProperties() override { return holder; }
+    cISCPropertyHolder* LightingProperties() override { if (holder) holder->AddRef(); return holder; }   // one reference, as the game host
     cIGZMessageServer2* MessageServer() override { return &server; }
     ILightingTerrain* TerrainMap() override { return terrainMap; }
     ILightingTerrain* Terrain() override { return terrain; }

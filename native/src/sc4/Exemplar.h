@@ -20,6 +20,7 @@
 // in the factory's skip set is parsed but not stored; the text "Key:{...}" order is group, instance,
 // type; Uint64/Sint64/UintPtr array elements are printed without the "0x" prefix.
 #pragma once
+#include "platform/RefTrace.h"
 #include <cstdint>
 #include <memory>
 #include <set>
@@ -149,8 +150,9 @@ class cSCResExemplar final : public cGZPersistResource, public cISCResExemplar, 
 public:
     cSCResExemplar() = default;
     bool QueryInterface(std::uint32_t iid, void** out) override;
-    std::uint32_t AddRef() override { return cGZPersistResource::AddRef(); }
-    std::uint32_t Release() override { return cGZPersistResource::Release(); }
+    // SC4_REFTRACE=cSCResExemplar traces both (platform/RefTrace.h, tools/leak/README.md)
+    std::uint32_t AddRef() override { const std::uint32_t n = cGZPersistResource::AddRef(); OCB_REFTRACE_AFTER("cSCResExemplar", this, "+1", n); return n; }
+    std::uint32_t Release() override { const void* self = this; const std::uint32_t n = cGZPersistResource::Release(); OCB_REFTRACE_AFTER("cSCResExemplar", self, "-1", n); return n; }
 
     // cIGZSerializable (stubs in the original)
     bool Write(cIGZOStream&) const override { return false; }

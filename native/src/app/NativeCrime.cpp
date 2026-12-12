@@ -250,7 +250,7 @@ public:
         if (!SL::spRM || !SL::spRM->GetResource(key, 0xa52160f5, &raw, 0, nullptr) || !raw) return nullptr;
         auto* exemplar = static_cast<cISCResExemplar*>(raw);
         cISCPropertyHolder* holder = exemplar->AsISCPropertyHolder();
-        loaded_[holder] = exemplar;
+        loaded_.emplace(holder, exemplar);
         return holder;
     }
     void ReleaseExemplar(cISCPropertyHolder* exemplar) override {
@@ -362,7 +362,7 @@ private:
         return slot.get();
     }
     std::map<cSC4Lot*, std::unique_ptr<CrimeLot>> lots_;
-    std::map<cISCPropertyHolder*, cISCResExemplar*> loaded_;
+    std::multimap<cISCPropertyHolder*, cISCResExemplar*> loaded_;   // one entry per load: the same exemplar may be held twice
     CensusGrid<std::uint16_t> populations_[3];
     CensusGrid<float> values_[3];
     cRZRandom random_{0xc1e5u};

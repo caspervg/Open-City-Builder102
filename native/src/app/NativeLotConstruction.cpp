@@ -602,7 +602,7 @@ public:
         if (!SL::spRM->GetResource(key, 0xa52160f5, &raw, 0, nullptr) || !raw) return nullptr;
         auto* exemplar = static_cast<cISCResExemplar*>(raw);
         const cISCPropertyHolder* holder = exemplar->AsISCPropertyHolder();
-        held_[holder] = exemplar;
+        held_.emplace(holder, exemplar);
         return holder;
     }
     void ReleaseTunables(const cISCPropertyHolder* holder) override {
@@ -651,7 +651,7 @@ public:
     cISC4OccupantManager* OccupantManager() override { return Occupants(); }
     cISC4NetworkManager* NetworkManager() override { return CityNetworkManager(); }
 private:
-    std::map<const cISCPropertyHolder*, cISCResExemplar*> held_;
+    std::multimap<const cISCPropertyHolder*, cISCResExemplar*> held_;   // one entry per acquire: the same exemplar may be held twice
 } g_cityServices;
 
 }  // namespace

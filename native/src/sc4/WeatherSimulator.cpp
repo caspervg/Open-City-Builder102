@@ -245,6 +245,7 @@ void cSC4WeatherSimulator::ReadSimulatorTunableValues() {
     seasonalAmplitude_ = Clamp01Unit(seasonalAmplitude_);
     humidityAmplitude_ = Clamp01Unit(humidityAmplitude_);
     if (coastWarming_ < 0.0f) coastWarming_ = 0.0f;
+    holder->Release();   // the read is done with the tunables (the host's lookup gave one reference)
 }
 
 // @ 0x1000e3e1c. Fills the moisture-variation grid (+0x138) with a smoothed random walk between the

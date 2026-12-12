@@ -1,4 +1,5 @@
 #include "sc4/RegionalCity.h"
+#include "platform/RefTrace.h"
 
 #include <algorithm>
 #include "platform/Unwired.h"
@@ -90,11 +91,12 @@ bool cSC4RegionalCity::QueryInterface(std::uint32_t iid, void** out) {
 }
 
 // @ 0x1003ae2d4. One count at +0x1c shared by the three views (their AddRef thunks use the adjusted offsets).
-std::uint32_t cSC4RegionalCity::AddRef() { return ++refCount_; }
+std::uint32_t cSC4RegionalCity::AddRef() { OCB_REFTRACE("cSC4RegionalCity", "+1", refCount_ + 1); return ++refCount_; }
 
 // @ 0x1003ae2fe. Quirk: the original destroys the object when the count is below 2 (it never checks for zero)
 // and always answers 0 in that case.
 std::uint32_t cSC4RegionalCity::Release() {
+    OCB_REFTRACE("cSC4RegionalCity", "-1", refCount_ - 1);
     if (static_cast<std::int32_t>(refCount_) < 2) {
         Shutdown();      // vslot 0x20
         delete this;     // vslot 0x250 (the deleting destructor)

@@ -52,6 +52,15 @@ float GetXZAngle(cS3DVector3 v) {
 
 IDirectSound_Mac::IDirectSound_Mac() {
     if (s_directSound) s_directSound->Release();
+    // The byte stores a previous device's buffers left in the pool (the boot's capability probe device) are freed, rather
+    // than forgotten, unless a buffer still alive uses one.
+    for (std::uint8_t*& store : sBuffers) {
+        if (!store) continue;
+        bool used = false;
+        for (auto* entry : s_soundBuffers) used = used || (entry && entry->Bytes() == store);
+        if (!used) std::free(store);
+        store = nullptr;
+    }
     std::memset(s_soundBuffers, 0, sizeof s_soundBuffers);
     std::memset(sBuffers, 0, sizeof sBuffers);
     std::memset(sBufferSizes, 0, sizeof sBufferSizes);

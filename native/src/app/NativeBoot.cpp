@@ -32,6 +32,7 @@
 #include "rz/COMDirectors.h"
 #include "gz/LuaScriptServer.h"
 #include "app/NativeGimex.h"
+#include "gz/FontSys.h"
 #include "gz/cGZPersistResourceManager.h"
 #include "sc4/ServiceLocator.h"
 #include "sc4/StringDetokenizer.h"
@@ -304,6 +305,16 @@ bool RunBoot(bool verbose, bool keepAlive, gd::cIGZGDriver* driver, const std::f
             auto* drawSystem = static_cast<cIGZSystemService*>(found);
             drawSystem->Init();
             drawSystem->Release();
+        }
+    }
+    // The font system (priority 900000) next: its Init names the four generic faces and marks it started, so its Shutdown
+    // releases the registry's fonts.
+    {
+        void* found = nullptr;
+        if (framework->GetSystemService(kGZFontSysDefaultServiceID, kGZIID_cIGZSystemService, &found) && found) {
+            auto* fonts = static_cast<cIGZSystemService*>(found);
+            fonts->Init();
+            fonts->Release();
         }
     }
     AudioPreAppInit(*framework);   // the framework's PreAppInit for the sound services, when the audio director was added

@@ -27,6 +27,19 @@
 #include <filesystem>
 #include <sys/stat.h>
 #include <fnmatch.h>
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define OCB_ASAN 1
+#endif
+#endif
+#if !defined(OCB_ASAN) && defined(__SANITIZE_ADDRESS__)
+#define OCB_ASAN 1
+#endif
+#if defined(OCB_ASAN)
+#include <sanitizer/lsan_interface.h>
+#else
+#define OCB_ASAN 0
+#endif
 #include <fstream>
 #include <iterator>
 #include <map>
@@ -3762,6 +3775,26 @@ void CloseWindows() {
     if (cIGZWin* desktop = gMgr->GetMainWindow()) desktop->ChildDeleteAll();
 }
 
+// The AddressSanitizer build's leak check, at the end of main: after the framework shut every service down, before the C++
+// static destructors run. The game's process-lifetime registries (lot configurations, flora types, the resource caches) are
+// still reachable then, so a report names only objects nothing points to. Without leak detection (the default
+// ASAN_OPTIONS of scratch/s19/run-linux.sh) it does nothing; the check at exit is skipped once this one ran.
+#if OCB_ASAN
+// The leak kit's seeing control (scratch s95_lsan, SC4_LSAN_PLANT=1): one 4 KB block nothing points to, so a working check
+// must report exactly this function.
+[[gnu::noinline]] static void LeakCheckPlant() {
+    void* volatile block = std::malloc(4096);
+    std::memset(block, 0xab, 4096);
+    block = nullptr;
+}
+#endif
+static void LeakCheckAtExit() {
+#if OCB_ASAN
+    if (std::getenv("SC4_LSAN_PLANT")) LeakCheckPlant();
+    __lsan_do_leak_check();
+#endif
+}
+
 int main(int argc, char** argv) {
     platform::MarkMainThread();
     platform::FixedStepState();       // SC4_FIXEDSTEP: the counted clock belongs to this thread
@@ -4141,6 +4174,7 @@ int main(int argc, char** argv) {
         ReportUnsupportedDriverCalls();
         if (!native::ShutdownApplication()) CloseWindows();
         native::AudioPreAppShutdown();   // as the interactive exit: no audio thread may outlive main
+        LeakCheckAtExit();
         return result;
     }
 
@@ -4162,6 +4196,7 @@ int main(int argc, char** argv) {
         WritePng(shot);
         if (!native::ShutdownApplication()) CloseWindows();
         native::AudioPreAppShutdown();
+        LeakCheckAtExit();
         return 0;
     }
     int n = 0;
@@ -4180,5 +4215,6 @@ int main(int argc, char** argv) {
     SDL_GL_DestroyContext(context);
     SDL_DestroyWindow(gWindow);
     SDL_Quit();
+    LeakCheckAtExit();
     return 0;
 }

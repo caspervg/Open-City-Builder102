@@ -378,7 +378,7 @@ public:
         if (!SL::spRM || !SL::spRM->GetResource(key, exemplarType, &resource, 0, nullptr) || !resource) return nullptr;
         auto* exemplar = static_cast<cISCResExemplar*>(resource);
         sc4::cISCPropertyHolder* holder = exemplar->AsISCPropertyHolder();
-        exemplars_[holder] = exemplar;
+        exemplars_.emplace(holder, exemplar);
         return holder;
     }
     void ReleaseExemplar(sc4::cISCPropertyHolder* holder) override {
@@ -426,7 +426,7 @@ public:
 private:
     LotView borrowedLot_{nullptr, false};
     PropView propView_, floraView_;
-    std::unordered_map<sc4::cISCPropertyHolder*, cISCResExemplar*> exemplars_;
+    std::unordered_multimap<sc4::cISCPropertyHolder*, cISCResExemplar*> exemplars_;   // one entry per acquire: the same exemplar may be held twice
 };
 Host g_host;
 

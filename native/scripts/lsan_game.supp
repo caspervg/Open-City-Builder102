@@ -1,0 +1,9 @@
+# LeakSanitizer suppressions for game runs of the AddressSanitizer build (build/sc4_game_linux_debug), in LeakSanitizer's
+# format: one `leak:PATTERN` per line, a function or source file name. Also read by tools/leak/lsan_check.py (the leak kit).
+#
+# Only the original game's deliberate one-time objects belong here, each with the GOG Windows function that shows the
+# original never frees it. The check runs at the end of main, before the static destructors (game_main_linux.cpp
+# LeakCheckAtExit), so the game-lifetime registries (lot configurations, flora types, resource caches) are still reachable
+# and need no entry. Every other report is a leak to fix.
+#
+# No entries: none of the leaks found in phase 9.5 was a deliberate one-time object.

@@ -99,7 +99,11 @@ bool SC4ReadRegionalCity(cIGZPersistDBSegment* segment, cRZAutoRefCount<cISC4Reg
     if (!stream.IsOpen()) return false;
     cRZAutoRefCount<cISC4RegionalCity> city;
     if (cIGZCOM* com = GZCOM()) com->CreateInstance(0x6a037c24, 0x69d2be1d, reinterpret_cast<void**>(city.AsOutParam()));
-    if (!city && g_services.createRegionalCity) city = g_services.createRegionalCity();
+    if (!city && g_services.createRegionalCity) {
+        cISC4RegionalCity* made = g_services.createRegionalCity();   // one reference, given to the holder
+        city = made;
+        if (made) made->Release();
+    }
     if (!city) return false;
     cIGZSerializable* serializable = nullptr;
     if (!city->QueryInterface(0xe4fda3d4, reinterpret_cast<void**>(&serializable))) return false;

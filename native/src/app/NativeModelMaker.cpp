@@ -1183,7 +1183,10 @@ void NativeModelLoaderReport() {
 
 void InstallLotBaseTextureHost() { sc4::SetLotBaseTextureHost(&g_lotBaseTextureHost); }
 
-void DetachModelMaker() { DetachDecalOverlays(); }   // after DetachEffects stopped the decal effects
+void DetachModelMaker() {   // after DetachEffects stopped the decal effects
+    DetachDecalOverlays();
+    DetachShadowOverlay();
+}
 
 void InstallModelMakerHosts(sc4::cSC43DRender& render) {
     g_render = &render;

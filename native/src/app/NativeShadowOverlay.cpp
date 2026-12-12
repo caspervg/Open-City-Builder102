@@ -289,13 +289,25 @@ private:
 
 }  // namespace
 
+// One overlay manager per city (each city has its own terrain and renderer); the draw object is the process's one.
 void AttachShadowOverlay(cSC43DRender& render, cSTETerrain& terrain) {
-    if (g_manager) return;
+    DetachShadowOverlay();
     g_terrain = &terrain;
     g_render = &render;
     g_manager = new cSTEOverlayManager(&g_host);
     g_manager->Init(nullptr, true, false);
-    render.AddViewObject(new DrawObject(), 5, 150);   // after the dynamic view: the lot base textures and roads are drawn there and would cover shadows drawn earlier
+    static DrawObject draw;
+    render.AddViewObject(&draw, 5, 150);   // after the dynamic view: the lot base textures and roads are drawn there and would cover shadows drawn earlier
+}
+
+void DetachShadowOverlay() {
+    if (g_manager) {
+        g_manager->Shutdown();
+        g_manager->Release();
+        g_manager = nullptr;
+    }
+    g_terrain = nullptr;
+    g_render = nullptr;
 }
 
 IShadowOverlay* TheShadowOverlay() { return g_manager ? &g_adapter : nullptr; }

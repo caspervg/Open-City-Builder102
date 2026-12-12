@@ -6,6 +6,8 @@
 #include "sc4/LightingManager.h"
 #include "app/NativeTerrainView.h"
 
+#include <initializer_list>
+#include <utility>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -595,8 +597,11 @@ bool AttachTerrainView(sc4::cSC43DRender& render, sc4::cSTETerrain& terrain, gd:
         }
     }
     // AddViewObject's list ids: 2 = drawn before the static view (view pass 0: the terrain), 0 = after it (view pass 2: the water)
-    render.AddViewObject(new PassObject(render, *view, 0), 2, 100);
-    render.AddViewObject(new PassObject(render, *view, 1), 0, 100);
+    for (auto [pass, list] : {std::pair{0, 2}, std::pair{1, 0}}) {   // the renderer's list keeps the one reference
+        auto* object = new PassObject(render, *view, pass);
+        render.AddViewObject(object, list, 100);
+        object->Release();
+    }
     // cSTETerrainView3D::Init (0x004f74a4) makes the shore ripples at this + 0x70
     if (sc4::cSC4City* city = HostCity()) AttachWaterRipple(render, terrain, city->SizeX(), city->SizeZ());
     AttachVolcanoLava(render);
