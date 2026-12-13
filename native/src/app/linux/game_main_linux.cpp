@@ -3957,22 +3957,34 @@ int main(int argc, char** argv) {
         }
         fullscreen = savedFullscreen = displayMode != native::DisplayMode::Windowed;
     }
+    // The display's bounds come in points. A scaled desktop has more pixels than points (KDE on X11 at 135%: 1280x800 pixels are
+    // 948x593 points, while its content scale reads 1.00), so the sizes below are turned into pixels with the desktop mode's pixel
+    // density, and the window is made in points again (pixels / scale).
+    float pixelDensity = 1.0f;
     if (const SDL_DisplayID display = SDL_GetPrimaryDisplay()) {
         SDL_GetDisplayUsableBounds(display, &usable);
-        gUsableBounds = usable;
         contentScale = std::max(1.0f, SDL_GetDisplayContentScale(display));
-        if (fullscreen) if (const SDL_DisplayMode* mode = SDL_GetDesktopDisplayMode(display)) usable = {0, 0, mode->w, mode->h};
+        if (const SDL_DisplayMode* desktop = SDL_GetDesktopDisplayMode(display); desktop && desktop->pixel_density > 1.0f)
+            pixelDensity = desktop->pixel_density;
+        contentScale = std::max(contentScale, pixelDensity);
+        usable = {int(std::lround(usable.x * pixelDensity)), int(std::lround(usable.y * pixelDensity)), int(std::lround(usable.w * pixelDensity)),
+                  int(std::lround(usable.h * pixelDensity))};
+        gUsableBounds = usable;
+        if (fullscreen) if (const SDL_DisplayMode* mode = SDL_GetDesktopDisplayMode(display))
+            usable = {0, 0, int(std::lround(mode->w * pixelDensity)), int(std::lround(mode->h * pixelDensity))};
         if (displayMode == native::DisplayMode::Fullscreen) usable = {0, 0, exclusive.w, exclusive.h};
     }
     gContentScale = contentScale;
+    // debug: SC4_AUTOSIZE=1 sizes a scripted run as a player's start (the window from the display, the automatic UI scale)
+    const bool autosize = interactive || std::getenv("SC4_AUTOSIZE") != nullptr;
     if (windowW <= 0 || windowH <= 0) {
-        if (!interactive && !savedFullscreen) { windowW = 1024; windowH = 768; }
+        if (!autosize && !savedFullscreen) { windowW = 1024; windowH = 768; }
         else if (fullscreen) { windowW = usable.w; windowH = usable.h; }
         else { windowW = usable.w * 9 / 10; windowH = usable.h * 9 / 10; }
     }
     if (uiScale < 0 && interactive)   // Graphic Options > Resolution: that many logical lines in the window
         if (const int chosen = native::LoadDisplayHeight(); chosen >= 480) uiScale = std::clamp(double(windowH) / chosen, 0.75, 4.0);
-    if (uiScale < 0) uiScale = interactive ? 0 : 1;
+    if (uiScale < 0) uiScale = autosize ? 0 : 1;
     native::SetDisplayGeometry(windowW, windowH, 0);
     if (uiScale == 0) {   // auto: the resolution choice nearest 900 lines (or the desktop's own scaling, when it has one)
         const double target = contentScale > 1.0f ? windowH / contentScale : 900.0;
@@ -3983,8 +3995,10 @@ int main(int argc, char** argv) {
         }
         uiScale = std::max(1.0, double(windowH) / best);
     }
-    gW = std::max(640, int(std::lround(windowW / uiScale)));
-    gH = std::max(480, int(std::lround(windowH / uiScale)));
+    // never below the original's smallest mode, 800x600: its city panels are laid out for at least that height (a smaller window
+    // shows the frame scaled down)
+    gW = std::max(800, int(std::lround(windowW / uiScale)));
+    gH = std::max(600, int(std::lround(windowH / uiScale)));
     std::printf("display: window %dx%d pixels, UI scale %.2f -> game resolution %dx%d (usable %dx%d at %d,%d, content scale %.2f)\n", windowW,
                 windowH, uiScale, gW, gH, gUsableBounds.w, gUsableBounds.h, gUsableBounds.x, gUsableBounds.y, gContentScale);
     // Windows and text are drawn at the frame's own pixel size, so a UI scale does not resample them (SC4_UIDETAIL=0: off).
