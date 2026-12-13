@@ -7,6 +7,10 @@
 #   brew install --cask dotnet-sdk
 # Notarization needs a paid Apple developer account and is not done here: the first start of an unnotarized app is Control-click
 # > Open.
+# Verified 2026-12-13 on an M4 (macOS 26.2, SDL 3.4.22): builds with WERROR=1, bundles, boots the intro, region and city.
+# Known limits: Homebrew builds its libraries for the macOS it runs on (minos 26.0 here, `otool -l ... | grep minos`), so the app
+# needs that macOS or newer whatever LSMinimumSystemVersion says; Homebrew's FFmpeg also pulls in encoders the game never uses
+# (x264, x265, SVT-AV1, libvpx, OpenSSL), most of the ~70 MB disk image.
 set -euo pipefail
 V=${1:?usage: packaging/build-macos-release.sh VERSION}
 [ "$(uname -s)" = Darwin ] || { echo "run this on a Mac"; exit 1; }

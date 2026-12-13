@@ -1308,6 +1308,13 @@ void Present() {
     glClear(GL_COLOR_BUFFER_BIT);
     gDriver->Present(int(std::lround(p.x * density)), int(std::lround(float(ph) - (p.y + p.h) * density)),
                      int(std::lround(p.w * density)), int(std::lround(p.h * density)));
+    // The frame's alpha is whatever the original's blending left there (mostly 0: it never cared), and the blit carries it into the
+    // window. macOS composites the window with that alpha, so the frame showed as black there: the window is made opaque again.
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+    glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_TRUE);
+    glClearColor(0, 0, 0, 1);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     SDL_GL_SwapWindow(gWindow);
     native::NoteFramePresented();
     PaceFrame();
