@@ -1372,7 +1372,19 @@ bool ApplyDisplayMode(native::DisplayMode mode, const native::FullscreenSize& si
     native::SetDisplayGeometry(nextW, nextH, gH);
     SDL_GetWindowSizeInPixels(gWindow, &pw, &ph);
     static constexpr const char* kNames[] = {"windowed", "borderless", "fullscreen"};
-    std::printf("display: %s, window %dx%d pixels\n", kNames[int(mode)], pw, ph);
+    // what decides where the frame lands: the window in points and pixels, the display's scale, the game's layout size
+    int ww = 0, wh = 0, wx = 0, wy = 0;
+    SDL_GetWindowSize(gWindow, &ww, &wh);
+    SDL_GetWindowPosition(gWindow, &wx, &wy);
+    SDL_Rect bounds{}, usable{};
+    SDL_GetDisplayBounds(WindowDisplay(), &bounds);
+    SDL_GetDisplayUsableBounds(WindowDisplay(), &usable);
+    const Placement placed = FramePlacement();
+    std::printf("display: %s, window %dx%d pixels (%dx%d points at %d,%d, display scale %.2f, content scale %.2f), display %dx%d usable %dx%d at "
+                "%d,%d, game %dx%d drawn at %.0f,%.0f size %.0fx%.0f points\n",
+                kNames[int(mode)], pw, ph, ww, wh, wx, wy, SDL_GetWindowDisplayScale(gWindow), SDL_GetDisplayContentScale(WindowDisplay()),
+                bounds.w, bounds.h, usable.w, usable.h, usable.x, usable.y, gW, gH, placed.x, placed.y, placed.w, placed.h);
+    std::fflush(stdout);
     return true;
 }
 
@@ -2874,6 +2886,18 @@ int RunScenario(const std::string& path) {
         } else if (command == "input") {
             std::string tokens; words >> tokens;
             RunInputScript(tokens);
+        } else if (command == "displaymode") {   // displaymode windowed|borderless: the Graphic Options' display switch (ApplyDisplayMode)
+            std::string which; words >> which;
+            const native::DisplayMode mode = which == "borderless" ? native::DisplayMode::Borderless : native::DisplayMode::Windowed;
+            const bool switched = ApplyDisplayMode(mode, native::FullscreenSize{});
+            for (int i = 0; i < 30; ++i) { PumpEvents(); Frame(); Nap(); }   // the window manager's answer arrives
+            int ww = 0, wh = 0, wx = 0, wy = 0;
+            SDL_GetWindowSize(gWindow, &ww, &wh);
+            SDL_GetWindowPosition(gWindow, &wx, &wy);
+            const Placement p = FramePlacement();
+            std::printf("displaymode: %s %s, window %dx%d at %d,%d, game %dx%d, frame at %.0f,%.0f size %.0fx%.0f\n", which.c_str(),
+                        switched ? "switched" : "FAILED", ww, wh, wx, wy, gW, gH, p.x, p.y, p.w, p.h);
+            std::fflush(stdout);
         } else if (command == "shot") {
             std::string target; words >> target;
             WritePng(target);
@@ -3918,7 +3942,8 @@ int main(int argc, char** argv) {
     }
     gW = std::max(640, int(std::lround(windowW / uiScale)));
     gH = std::max(480, int(std::lround(windowH / uiScale)));
-    std::printf("display: window %dx%d pixels, UI scale %.2f -> game resolution %dx%d\n", windowW, windowH, uiScale, gW, gH);
+    std::printf("display: window %dx%d pixels, UI scale %.2f -> game resolution %dx%d (usable %dx%d at %d,%d, content scale %.2f)\n", windowW,
+                windowH, uiScale, gW, gH, gUsableBounds.w, gUsableBounds.h, gUsableBounds.x, gUsableBounds.y, gContentScale);
     // Windows and text are drawn at the frame's own pixel size, so a UI scale does not resample them (SC4_UIDETAIL=0: off).
     if (const char* detail = std::getenv("SC4_UIDETAIL"); !detail || detail[0] != '0') {
         gUiDetailX = float(windowW) / float(gW);
