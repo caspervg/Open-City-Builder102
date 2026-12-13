@@ -222,9 +222,8 @@ cIGZWin* cGZUIScriptService::CreateWindowFromScript(const cGZPersistResourceKey&
                         const bool belowDefault = w < 1024 || h < 768;
                         static const bool exactOnly = std::getenv("SC4_UIVARIANT_EXACT") != nullptr;   // debug: the original's rule
                         for (const auto& mode : kModes) {
-                            if (exactOnly) break;
+                            if (exactOnly || !belowDefault) break;   // from 1024x768 up the default stays, as in the original
                             if (mode[0] > w || mode[1] > h) continue;
-                            if (!belowDefault && (mode[0] < 1024 || mode[1] < 768)) break;
                             std::snprintf(text, sizeof(text), "0x%.4u%.4u", mode[0], mode[1]);
                             cGZPersistResourceKey fitting = key;
                             fitting.group = RZAtoUint32HexA(text);
