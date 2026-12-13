@@ -3462,6 +3462,9 @@ int RunScenario(const std::string& path) {
             std::printf("cheats: %u registered:", count);
             for (std::uint32_t i = 0; i < got && i < count; ++i) std::printf(" \"%s\"", names[i]->ToChar());
             std::printf("\n");
+        } else if (command == "citystate") {   // citystate [TAG]: the city's date, funds and residential population
+            std::string tag; words >> tag;
+            native::CityStateReport(tag);
         } else if (command == "savecity") {   // savecity: what the Save menu item does (cSC4App::RequestSaveCity) without the "saved" message box
             cSC4App* app = native::BootApplication();
             std::printf("savecity: %s\n", app && app->RequestSaveCity(false, false) ? "saved" : "not saved");

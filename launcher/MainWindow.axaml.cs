@@ -19,6 +19,8 @@ public partial class MainWindow : Window
         Status.Text = "Looking for the game…";
         ShowSaveFolder();
         _ = ScanAsync();
+        // dev (window shots): OCB_LAUNCHER_SHOW=autosaves opens the Autosaves window with this one
+        if (Environment.GetEnvironmentVariable("OCB_LAUNCHER_SHOW") == "autosaves") Opened += (_, _) => OnAutoSaves(null, new RoutedEventArgs());
     }
 
     async Task ScanAsync()
@@ -85,6 +87,8 @@ public partial class MainWindow : Window
             Status.Text = "The game could not start: " + ex.Message;
         }
     }
+
+    async void OnAutoSaves(object? sender, RoutedEventArgs e) => await new AutoSavesWindow(Diagnostics.SaveFolder).ShowDialog(this);
 
     string? copyFrom;   // the save folder before the last change, while its files may be copied to the new one
 

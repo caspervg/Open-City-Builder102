@@ -17,6 +17,9 @@
 #include "app/NativeCitySystems.h"
 #include "app/NativeRuntimeWire.h"
 #include "app/NativeCity.h"
+#include "sc4/BudgetSimulator.h"
+#include "sc4/ResidentialSimulator.h"
+#include "sc4/Simulator.h"
 #include "app/NativeBuildingDevelopment.h"
 #include "app/NativeTutorial.h"
 #include "sc4/Exemplar.h"
@@ -614,5 +617,29 @@ sc4::cSC4CitySituationManager* HostCitySituations() {
 
 // A new object of a city class (the serializer's factory: GZCOM creators plus the wrappers of the plain classes); one reference.
 cIGZSerializable* NativeCreateSerializable(std::uint32_t classId) { return g_serFactory && classId ? g_serFactory->CreateSerializable(classId) : nullptr; }
+
+// The scenario verb citystate: the city's date, funds and residential population on one line (the autosave kits compare a
+// reloaded city with the moment it was saved).
+void CityStateReport(const std::string& tag) {
+    sc4::cSC4Simulator* simulator = CitySimulatorObject();
+    sc4::cSC4City* city = HostCity();
+    if (!simulator || !city) { std::printf("citystate %s: no city\n", tag.c_str()); return; }
+    const auto component = [&](sc4::CityComponent which, std::uint32_t clsid) -> cIGZSerializable* {
+        cIGZUnknown* object = city->GetComponent(which);
+        void* raw = nullptr;
+        if (!object || !object->QueryInterface(0xe4fda3d4, &raw) || !raw) return nullptr;
+        auto* serializable = static_cast<cIGZSerializable*>(raw);
+        cIGZSerializable* out = serializable->GetGZCLSID() == clsid ? serializable : nullptr;
+        serializable->Release();
+        return out;
+    };
+    auto* budget = static_cast<sc4::cSC4BudgetSimulator*>(component(sc4::CityComponent::BudgetSimulator, sc4::kGZCLSID_cSC4BudgetSimulator));
+    auto* residential = static_cast<sc4::cSC4ResidentialSimulator*>(component(sc4::CityComponent::ResidentialSimulator, sc4::kGZCLSID_cSC4ResidentialSimulator));
+    int year = 0, month = 0, day = 0, dayOfYear = 0, weekDay = 0;
+    simulator->GetSimDate(&year, &month, &day, &dayOfYear, &weekDay);
+    std::printf("citystate %s: date %04d-%02d-%02d day %u funds %lld population %d\n", tag.c_str(), year, month, day,
+                simulator->GetSimDateNumber(), budget ? static_cast<long long>(budget->GetTotalFunds()) : -1LL,
+                residential ? residential->GetPopulation() : -1);
+}
 
 }  // namespace native

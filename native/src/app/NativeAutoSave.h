@@ -7,6 +7,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 class cIGZWin;
 struct cGZMessage;
@@ -36,6 +37,15 @@ std::string AutoSaveCaption(int minutes);                           // "Every 10
 void AutoSaveOptionsShown(cIGZWin* dialog);
 bool AutoSaveOptionsMessage(cIGZWin* dialog, const cGZMessage& message);
 void AutoSaveOptionsAccepted(cIGZWin* dialog);
+
+// Each autosave is a file of its own (the city's own file keeps the player's last save): <save folder>/Autosaves/<region>/
+// <city file name> YYYY-MM-DD HH.MM.SS.sc4, outside the region's folder (the region screen takes every .sc4 there for a city
+// tile); the last kAutoSaveKeep of a city are kept. AutoSaveFolder: "" when the city's file is not in <save folder>/Regions/<region>/.
+constexpr int kAutoSaveKeep = 5;
+std::string AutoSaveFolder(const std::string& cityFile);
+std::string AutoSaveFileName(const std::string& cityFile, const std::string& timestamp);   // timestamp "YYYY-MM-DD HH.MM.SS"
+// The autosaves of the city in `folder` beyond the newest `keep` (oldest first): the ones to delete.
+std::vector<std::string> AutoSavesBeyond(const std::string& folder, const std::string& cityFile, int keep);
 
 // Once a frame. Play time counts while a city is open, its saves are allowed and the simulation runs (paused by the player
 // or by a dialog, or a save of its own: no count); the save waits while the left mouse button is held (a drag under way).

@@ -358,6 +358,10 @@ public:
     bool CloseCity() override;
     bool SaveCity(bool a) override;
     bool SaveCity(const cRZString& path, bool a) override;
+    // Port (autosave, phase 10): the city written as SaveCity writes it, but to `destination`: the city's own file, its save path,
+    // its name-changed flag and the neighbor cities' records are left alone, and the city's own file stays mounted.
+    bool SaveCityCopy(const cRZString& destination);
+    bool SaveCityTo(const cRZString& path, bool alternate, const cRZString* copyTo);   // SaveCity's body; copyTo: SaveCityCopy
     void SavePreferences() override;                               // @ 0x10000f670
     void ReadPreferences();                                        // @ 0x10000f35c
     void EnableFullGamePauseOnAppFocusLoss(bool enable) override;   // @ 0x10000f2ba

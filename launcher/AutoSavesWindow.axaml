@@ -1,0 +1,40 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:OpenCityBuilder.Launcher"
+        x:Class="OpenCityBuilder.Launcher.AutoSavesWindow"
+        x:DataType="local:AutoSavesWindow"
+        Title="Autosaves" Width="560" Height="420" MinWidth="460" MinHeight="300"
+        WindowStartupLocation="CenterOwner" Icon="avares://open-city-builder/Assets/logo-256.png">
+  <Border Margin="14" CornerRadius="12" BorderBrush="{StaticResource PanelEdgeDark}" BorderThickness="2" BoxShadow="0 3 10 0 #60000000">
+   <Border Background="{StaticResource PanelBrush}" CornerRadius="10" BorderBrush="{StaticResource PanelEdgeLight}" BorderThickness="1.5">
+    <Grid RowDefinitions="Auto,*,Auto,Auto" Margin="18,14">
+      <TextBlock TextWrapping="Wrap" Foreground="{StaticResource DimTextBrush}" Margin="0,0,0,10"
+                 Text="The game saves each city you play here every few minutes when Auto Save is on in Play Options, and keeps the last five of every city. Your own saves are never written over. Restore puts the chosen autosave back as the city's save; the save it replaces is kept here too." />
+      <Border Grid.Row="1" Background="{StaticResource InsetBrush}" CornerRadius="6" BorderThickness="1.5"
+              BorderBrush="{StaticResource InsetEdge}" Padding="4">
+        <Panel>
+          <ListBox x:Name="List" Classes="installs" Background="Transparent" ItemsSource="{Binding Saves}"
+                   SelectionChanged="OnSelectionChanged" DoubleTapped="OnRestore">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="local:AutoSave">
+                <StackPanel>
+                  <TextBlock FontWeight="Bold"><Run Text="{Binding City}" /><Run Text="  ·  " /><Run Text="{Binding Region}" /></TextBlock>
+                  <TextBlock Text="{Binding Detail}" FontSize="12" />
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <TextBlock x:Name="Empty" IsVisible="False" Margin="12" TextWrapping="Wrap" Foreground="{StaticResource FieldText}"
+                     VerticalAlignment="Center" HorizontalAlignment="Center" TextAlignment="Center"
+                     Text="No autosaves yet. Turn on Auto Save in the game's Play Options." />
+        </Panel>
+      </Border>
+      <TextBlock Grid.Row="2" x:Name="Status" Margin="2,8,2,0" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource DimTextBrush}" />
+      <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto" Margin="0,12,0,0">
+        <Button Grid.Column="1" Classes="sc4" Content="Close" Margin="0,0,10,0" Click="OnClose" />
+        <Button Grid.Column="2" x:Name="RestoreButton" Classes="sc4" Content="Restore" IsEnabled="False" Click="OnRestore" />
+      </Grid>
+    </Grid>
+   </Border>
+  </Border>
+</Window>

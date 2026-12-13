@@ -1,6 +1,8 @@
 #include "app/NativeAutoSave.h"
 
 #include <algorithm>
+#include <ctime>
+#include <regex>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -126,6 +128,63 @@ void AutoSaveOptionsAccepted(cIGZWin* dialog) {
     SaveAutoSaveSettings({box->IsOn(), slider->GetValue() * kAutoSaveStepMinutes, intro ? intro->IsOn() : Settings().introVideos});
 }
 
+std::string AutoSaveFolder(const std::string& cityFile) {
+    const std::filesystem::path file(cityFile), region = file.parent_path(), regions = region.parent_path();
+    if (region.empty() || regions.filename() != "Regions") return "";
+    return (regions.parent_path() / "Autosaves" / region.filename()).string();
+}
+
+std::string AutoSaveFileName(const std::string& cityFile, const std::string& timestamp) {
+    return std::filesystem::path(cityFile).stem().string() + " " + timestamp + ".sc4";
+}
+
+std::vector<std::string> AutoSavesBeyond(const std::string& folder, const std::string& cityFile, int keep) {
+    const std::string stem = std::filesystem::path(cityFile).stem().string();
+    static const std::regex stamp(R"( \d{4}-\d{2}-\d{2} \d{2}\.\d{2}\.\d{2}\.sc4$)");
+    std::vector<std::string> mine;
+    std::error_code error;
+    for (const auto& entry : std::filesystem::directory_iterator(folder, error)) {
+        const std::string name = entry.path().filename().string();
+        if (name.size() > stem.size() && name.compare(0, stem.size(), stem) == 0 && std::regex_match(name.substr(stem.size()), stamp))
+            mine.push_back(entry.path().string());
+    }
+    std::sort(mine.begin(), mine.end());   // the stamps sort by time
+    if (int(mine.size()) <= keep) return {};
+    mine.resize(mine.size() - std::size_t(keep));
+    return mine;
+}
+
+namespace {
+// The save: the folder made, the city written into its new file, the oldest beyond kAutoSaveKeep removed.
+bool SaveAutoSave(cSC4App* app, cISC4City* city) {
+    cRZString path;
+    city->GetCitySaveFilePath(path);
+    const std::string cityFile = path.ToChar();
+    const std::string folder = AutoSaveFolder(cityFile);
+    if (folder.empty()) {
+        std::fprintf(stderr, "autosave: %s is not in a region folder; not saved\n", cityFile.c_str());
+        return false;
+    }
+    std::error_code error;
+    std::filesystem::create_directories(folder, error);
+    char stamp[32];
+    const std::time_t now = std::time(nullptr);
+    std::tm local{};
+#if defined(_WIN32)
+    localtime_s(&local, &now);
+#else
+    localtime_r(&now, &local);
+#endif
+    std::strftime(stamp, sizeof stamp, "%Y-%m-%d %H.%M.%S", &local);
+    const std::string target = (std::filesystem::path(folder) / AutoSaveFileName(cityFile, stamp)).string();
+    const bool saved = app->SaveCityCopy(cRZString(target.c_str()));
+    if (saved)
+        for (const std::string& old : AutoSavesBeyond(folder, cityFile, kAutoSaveKeep)) std::filesystem::remove(old, error);
+    if (std::getenv("SC4_DEBUG")) std::printf("autosave: %s %s\n", saved ? "saved" : "not saved", target.c_str());
+    return saved;
+}
+}  // namespace
+
 void TickAutoSave(double nowMs, bool mouseHeld) {
     static double last = 0, played = 0;
     static const cISC4City* city = nullptr;
@@ -136,6 +195,9 @@ void TickAutoSave(double nowMs, bool mouseHeld) {
     if (current != city) {   // a new city (or none) starts its own count
         city = current;
         played = 0;
+        if (current && std::getenv("SC4_DEBUG"))
+            std::printf("autosave: a new city: count from 0, every %.0f ms\n",
+                        std::getenv("SC4_AUTOSAVEMS") ? std::atof(std::getenv("SC4_AUTOSAVEMS")) : Settings().minutes * 60000.0);
     }
     if (!Settings().on || !current || current->IsSaveDisabled()) {
         played = 0;
@@ -148,8 +210,8 @@ void TickAutoSave(double nowMs, bool mouseHeld) {
     const double interval = testInterval ? std::atof(testInterval) : Settings().minutes * 60000.0;
     if (played < interval || mouseHeld) return;
     played = 0;
-    const bool saved = app->RequestSaveCity(false, false);
-    if (std::getenv("SC4_DEBUG")) std::fprintf(stderr, "autosave: %s\n", saved ? "saved" : "not saved");
+    if (std::getenv("SC4_DEBUG")) CityStateReport("autosave");   // the state the file holds (the reload kit compares)
+    SaveAutoSave(app, current);
 }
 
 }  // namespace native

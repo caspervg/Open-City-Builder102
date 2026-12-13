@@ -3,10 +3,12 @@ using Avalonia;
 namespace OpenCityBuilder.Launcher;
 
 /// <summary>
-/// open-city-builder [--choose-game] [--probe] [--diagnostics ZIP] [game arguments...]
+/// open-city-builder [--choose-game] [--probe] [--diagnostics ZIP] [--autosaves] [--restore-autosave FILE] [game arguments...]
 ///   A saved game folder that is still valid starts the game at once; otherwise (or with --choose-game) the window opens.
 ///   --probe prints the game folders found, one per line (source TAB folder), and exits: 0 = at least one, 1 = none.
 ///   --diagnostics ZIP writes the logs, crash reports and configuration log into ZIP (Collect Diagnostics, without the window).
+///   --autosaves prints the save folder's autosaves, newest first (time TAB region TAB city file TAB path), and exits.
+///   --restore-autosave FILE puts that autosave back as its city's save (the Autosaves window's Restore) and exits: 0 = done.
 /// Every other argument is passed to the game.
 /// </summary>
 public static class Program
@@ -25,6 +27,20 @@ public static class Program
             int count = Diagnostics.Collect(Path.GetFullPath(args[1]));
             Console.WriteLine($"{count} files in {Path.GetFullPath(args[1])}");
             return 0;
+        }
+        if (args.Length == 1 && args[0] == "--autosaves")
+        {
+            foreach (AutoSave save in AutoSaves.Find(Diagnostics.SaveFolder))
+                Console.WriteLine($"{save.When}\t{save.Region}\t{save.CityFile}{(save.Manual ? " (manual)" : "")}\t{save.Path}");
+            return 0;
+        }
+        if (args.Length == 2 && args[0] == "--restore-autosave")
+        {
+            string path = Path.GetFullPath(args[1]);
+            AutoSave? save = AutoSaves.Find(Diagnostics.SaveFolder).FirstOrDefault(s => Path.GetFullPath(s.Path) == path);
+            string? failed = save is null ? "Not an autosave of the save folder: " + path : AutoSaves.Restore(save, Diagnostics.SaveFolder);
+            Console.WriteLine(failed ?? "restored " + path);
+            return failed is null ? 0 : 1;
         }
         foreach (string arg in args)
         {

@@ -602,7 +602,18 @@ constexpr std::uint32_t kSaveStartedMessage = 0x26c63343, kSaveDataWrittenMessag
 // app/NativeCity.cpp). PARTIAL: the neighbor sweep that rewrites the connected regional cities goes through two more hooks
 // (connectedCities = SL::spNeighborsSim vslot 0xa0, writeRegionalCityFile = SC4WriteRegionalCity(path, city) @ 0x1001e9799)
 // that nothing sets yet.
-bool cSC4App::SaveCity(const cRZString& path, bool alternate) {
+bool cSC4App::SaveCity(const cRZString& path, bool alternate) { return SaveCityTo(path, alternate, nullptr); }
+
+// Port (autosave): the same save into another file. The city's own file keeps the player's last save.
+bool cSC4App::SaveCityCopy(const cRZString& destination) {
+    if (!city_ || destination.Strlen() == 0) return false;
+    cRZString path;
+    city_->GetCitySaveFilePath(path);
+    if (path.Strlen() == 0) return false;
+    return SaveCityTo(path, false, &destination);
+}
+
+bool cSC4App::SaveCityTo(const cRZString& path, bool alternate, const cRZString* copyTo) {
     struct Lap {   // SC4_PERFLOG: the whole save, start to end
         double start = platform::PerfNowMs();
         ~Lap() { platform::PerfNote("city: SaveCity took %.1f ms", platform::PerfNowMs() - start); }
@@ -691,6 +702,17 @@ bool cSC4App::SaveCity(const cRZString& path, bool alternate) {
     }
 
     UnregisterCityDBSegment();
+    if (copyTo) {   // the copy: the temporary file becomes it; the city's own file, path and records stay as they were
+        if (success) {
+            if (cRZFile::FileExists(*copyTo)) cRZFile::Remove(*copyTo);
+            success = cRZFile::Rename(tempPath, *copyTo);
+        }
+        if (tempPath.Strlen() != 0 && cRZFile::FileExists(tempPath)) cRZFile::Remove(tempPath);
+        if (std::getenv("SC4_DEBUG")) std::printf("save: copy %s %s\n", copyTo->ToChar(), success ? "done" : "FAILED");
+        city_->SetCitySaveFilePath(previousSavePath);
+        RegisterCityDBSegment(previousSavePath);
+        return success;
+    }
     cRZString backupPath;
     if (success) {
         city_->SetCityNameChanged(false);

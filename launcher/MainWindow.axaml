@@ -34,7 +34,7 @@
                      VerticalAlignment="Center" HorizontalAlignment="Center" TextAlignment="Center" />
         </Panel>
       </Border>
-      <Grid Grid.Row="3" ColumnDefinitions="Auto,*,Auto,Auto,Auto" Margin="0,10,0,0">
+      <Grid Grid.Row="3" ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" Margin="0,10,0,0">
         <TextBlock Text="Saves:" FontWeight="Bold" VerticalAlignment="Center" Foreground="{StaticResource TextBrush}" />
         <TextBlock Grid.Column="1" x:Name="SaveFolderText" Margin="8,0" VerticalAlignment="Center" FontSize="12"
                    TextTrimming="PathSegmentEllipsis" Foreground="{StaticResource DimTextBrush}" />
@@ -43,6 +43,8 @@
         <Button Grid.Column="3" Classes="sc4" Content="Change…" Click="OnChangeSaves"
                 ToolTip.Tip="Where the game keeps your regions, cities, plug-ins and its settings; used from the next start" />
         <Button Grid.Column="4" x:Name="DefaultSaves" Classes="sc4" Content="Default" Margin="10,0,0,0" Click="OnDefaultSaves" />
+        <Button Grid.Column="5" Classes="sc4" Content="Autosaves…" Margin="10,0,0,0" Click="OnAutoSaves"
+                ToolTip.Tip="The game's autosaves of your cities: put one back as the city's save" />
       </Grid>
       <TextBlock Grid.Row="4" x:Name="Status" Margin="2,8,2,0" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource DimTextBrush}" />
       <Grid Grid.Row="5" ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto" Margin="0,12,0,0">
