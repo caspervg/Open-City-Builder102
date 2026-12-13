@@ -1,0 +1,44 @@
+name: macos-release
+
+# The macOS release (packaging/build-macos-release.sh) on GitHub's macOS runner: one universal app for Apple Silicon and
+# Intel, for macOS 13 and newer, as a disk image. Started by hand for a release; the disk image is kept as the run's artifact
+# and attached to the GitHub release with the Linux and Windows packages.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release version (for example 0.1.0)
+        required: true
+
+jobs:
+  macos:
+    runs-on: macos-15
+    # the first run builds every library from source for both architectures; later runs take them from the cache
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build tools
+        run: brew install cmake ninja meson nasm pkg-config expat
+      # the libraries of packaging/build-macos-deps.sh, rebuilt when that script (its pinned versions) changes
+      - name: Library cache
+        uses: actions/cache@v4
+        with:
+          path: packaging/out/macos-deps
+          key: macos-deps-${{ hashFiles('packaging/build-macos-deps.sh') }}
+      - name: .NET SDK cache
+        uses: actions/cache@v4
+        with:
+          path: packaging/out/dotnet
+          key: macos-dotnet-10-${{ hashFiles('packaging/build-macos-release.sh') }}
+      - name: Build the release
+        run: bash packaging/build-macos-release.sh "${{ inputs.version }}"
+      - name: Symbols
+        run: cd "packaging/out/${{ inputs.version }}-macos" && zip -qr "sc4_game-${{ inputs.version }}.dSYM.zip" "sc4_game-${{ inputs.version }}.dSYM"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: open-city-builder-${{ inputs.version }}-macos
+          path: |
+            packaging/out/${{ inputs.version }}-macos/*.dmg
+            packaging/out/${{ inputs.version }}-macos/SHA256SUMS
+            packaging/out/${{ inputs.version }}-macos/*.dSYM.zip
+          if-no-files-found: error
