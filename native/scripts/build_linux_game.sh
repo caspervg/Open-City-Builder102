@@ -9,6 +9,10 @@
 #                                            the libraries from $OCB_LINK_LIBS (the container's static SDL3 / FFmpeg / libjpeg / libmpg123);
 #                                            OCB_VARIANT=musl: its own objects and output (_musl), built against musl's headers;
 #                                            OCB_RELEASE_LD replaces -static-libstdc++ (musl: -nostdlib++, the archives in the libraries)
+#   OCB_ARCH=arm64|x86_64 scripts/build_linux_game.sh macos
+#                                            the macOS release build of one architecture (packaging/build-macos-release.sh joins them):
+#                                            build/sc4_game_macos_ARCH, for macOS $OCB_MACOS_MIN (13.0) and newer, the libraries static from
+#                                            packaging/out/macos-deps (packaging/build-macos-deps.sh)
 #   scripts/build_linux_game.sh windows      the Windows build (in packaging/build-windows.Containerfile's image: llvm-mingw, the
 #                                            libraries static in /opt/deps): build/sc4_game.exe, the POSIX shims (platform/win_posix.h,
 #                                            platform/win/include) and the Windows crash handler; WIN_CONSOLE=1: a console program (tests)
@@ -25,10 +29,20 @@ elif [ "$MODE" = release ]; then OBJ=build/linux_obj_release${OCB_VARIANT:+_$OCB
 elif [ "$MODE" = windows ]; then OBJ=build/win_obj; OUT=build/sc4_game.exe; OPT="-O1 -g"
   LD="-static -Wl,--subsystem,$([ "${WIN_CONSOLE:-0}" = 1 ] && echo console || echo windows)"
 elif [ "$MODE" = cover ]; then OBJ=build/linux_obj_cover; OUT=build/sc4_game_linux_cover; OPT="-O1 -g -finstrument-functions"; LD=""
+elif [ "$MODE" = macos ]; then   # the macOS release: one architecture, the static libraries of packaging/build-macos-deps.sh
+  A=${OCB_ARCH:-$(uname -m)}; MIN=${OCB_MACOS_MIN:-13.0}
+  OBJ=build/macos_obj_$A; OUT=build/sc4_game_macos_$A; OPT="-O1 -g -arch $A -mmacosx-version-min=$MIN"; LD="-arch $A -mmacosx-version-min=$MIN"
+  DEPS="$(cd .. && pwd)/packaging/out/macos-deps/$A"
+  [ -f "$DEPS/lib/libSDL3.a" ] || { echo "no libraries for $A: run packaging/build-macos-deps.sh"; exit 1; }
+  # through a relative link in build/: the flags are split at spaces (the project's path can have them), and a path that changed
+  # from run to run would change the flags and rebuild every object
+  mkdir -p build; ln -sfn "$DEPS" build/macos_deps_$A
+  export PKG_CONFIG_LIBDIR="build/macos_deps_$A/lib/pkgconfig" PKG_CONFIG_PATH=""
+  OCB_LINK_LIBS="$(pkg-config --static --libs sdl3 epoxy freetype2 libpng libjpeg libmpg123 libavformat libavcodec libswscale libswresample libavutil)"
 else OBJ=build/linux_obj; OUT=build/sc4_game_linux; OPT="-O1 -g"; LD=""; fi
-# macOS: the system frameworks the Apple-only code calls (CoreGraphics: the mouse button state in NativeCityView), and room in the
-# header for the release script's dylibbundler to rewrite the Homebrew library paths to the app bundle's
-[ "$(uname -s)" = Darwin ] && LD="$LD -framework CoreGraphics -Wl,-headerpad_max_install_names"
+# macOS: the system frameworks the Apple-only code calls (CoreGraphics: the mouse button state in NativeCityView)
+[ "$(uname -s)" = Darwin ] && LD="$LD -framework CoreGraphics"
+[ "$(uname -s)" = Darwin ] && [ "$MODE" != macos ] && LD="$LD -arch $(uname -m)"   # the dev build: this Mac's own architecture
 mkdir -p $OBJ
 PKG="$(pkg-config --cflags sdl3 epoxy freetype2 libpng libjpeg libmpg123)"
 # The intro movies decode through FFmpeg when it is installed (libavformat, libavcodec, libavutil, libswscale, libswresample);
