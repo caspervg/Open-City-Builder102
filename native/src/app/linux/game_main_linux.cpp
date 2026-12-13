@@ -4057,8 +4057,15 @@ int main(int argc, char** argv) {
     gScriptPresent = !interactive && std::getenv("SC4_SCRIPTPRESENT") != nullptr;
     if (!interactive && !gScriptPresent) flags |= SDL_WINDOW_HIDDEN;
     if (fullscreen) flags |= SDL_WINDOW_FULLSCREEN;
+    // A start that cannot go on tells the player why: started from the launcher there is no terminal, and a silent exit looks
+    // like a crash.
+    const auto startFailed = [&](const std::string& text) {
+        std::fprintf(stderr, "%s\n", text.c_str());
+        if (interactive) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Open City Builder", text.c_str(), gWindow);
+        return 1;
+    };
     gWindow = SDL_CreateWindow("Open City Builder", int(windowW / contentScale), int(windowH / contentScale), flags);
-    if (!gWindow) { std::fprintf(stderr, "SDL window: %s\n", SDL_GetError()); return 1; }
+    if (!gWindow) return startFailed(std::string("The game window could not be opened: ") + SDL_GetError());
     if (displayMode == native::DisplayMode::Fullscreen) SDL_SetWindowFullscreenMode(gWindow, &exclusive);
     gDisplayMode = displayMode;
     gFullscreenSize = {exclusive.w, exclusive.h, exclusive.refresh_rate};
@@ -4078,7 +4085,10 @@ int main(int argc, char** argv) {
         SetWindowIconFromLogo(gWindow);
         context = SDL_GL_CreateContext(gWindow);
     }
-    if (!context) { std::fprintf(stderr, "OpenGL 3.3 context: %s\n", SDL_GetError()); return 1; }
+    if (!context)
+        return startFailed(std::string("Open City Builder needs OpenGL 3.3, and this computer's graphics driver did not provide it (") +
+                           SDL_GetError() + ").\n\nInstall your graphics card's own driver. In a virtual machine, turn on 3D acceleration "
+                           "for its display.");
     const std::string glRenderer = reinterpret_cast<const char*>(glGetString(GL_RENDERER));
     gd::cGLGDriver::SetSoftwareRendering(softwareWanted && glRenderer.find("llvmpipe") != std::string::npos);
     if (gd::cGLGDriver::SoftwareRendering()) std::printf("renderer: software (the Graphic Options' Software choice)\n");
@@ -4106,7 +4116,12 @@ int main(int argc, char** argv) {
     // However main returns, the driver stops touching GL before the static windows are torn down after it (their buffers
     // delete textures; through a dead context that crashed at exit on NVIDIA).
     struct DetachAtReturn { ~DetachAtReturn() { if (gDriver) gDriver->DetachContext(); } } detachAtReturn;
-    if (!gDriver) { std::printf("no usable OpenGL driver\n"); return 1; }
+    if (!gDriver) {
+        const auto glText = [](GLenum name) { const auto* t = reinterpret_cast<const char*>(glGetString(name)); return std::string(t ? t : "?"); };
+        return startFailed("Open City Builder needs OpenGL 3.3, and this computer's graphics driver offers " + glText(GL_VERSION) +
+                           " (" + glText(GL_RENDERER) + ").\n\nInstall your graphics card's own driver. In a virtual machine, "
+                           "turn on 3D acceleration for its display.");
+    }
     gAudioWanted = interactive || std::getenv("SC4_AUDIO");
     Boot();
     native::SetLoadingScreenPresenter(&gLoadingPresenter);
