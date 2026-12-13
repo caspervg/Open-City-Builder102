@@ -3,30 +3,47 @@ using Avalonia;
 namespace OpenCityBuilder.Launcher;
 
 /// <summary>
-/// open-city-builder [--choose-game] [--probe] [game arguments...]
+/// open-city-builder [--choose-game] [--probe] [--diagnostics ZIP] [game arguments...]
 ///   A saved game folder that is still valid starts the game at once; otherwise (or with --choose-game) the window opens.
 ///   --probe prints the game folders found, one per line (source TAB folder), and exits: 0 = at least one, 1 = none.
+///   --diagnostics ZIP writes the logs, crash reports and configuration log into ZIP (Collect Diagnostics, without the window).
 /// Every other argument is passed to the game.
 /// </summary>
 public static class Program
 {
     public static bool ChooseGame { get; private set; }
     public static List<string> GameArguments { get; } = [];
+    /// <summary>What the window says first: a crash or a failed start, else null.</summary>
+    public static string? Notice { get; private set; }
 
     [STAThread]
     public static int Main(string[] args)
     {
         if (args.Length == 3 && args[0] == "--convert-font") return GameFonts.ConvertFile(args[1], args[2]) ? 0 : 1;
+        if (args.Length == 2 && args[0] == "--diagnostics")
+        {
+            int count = Diagnostics.Collect(Path.GetFullPath(args[1]));
+            Console.WriteLine($"{count} files in {Path.GetFullPath(args[1])}");
+            return 0;
+        }
         foreach (string arg in args)
         {
             if (arg == "--choose-game") ChooseGame = true;
             else if (arg == "--probe") return Probe();
             else GameArguments.Add(arg);
         }
-        if (!ChooseGame && LauncherSettings.Load().GameFolder is { } saved && GameLocator.IsGameFolder(saved))
+        // A crash the player has not heard about opens the window instead of starting the game again.
+        Notice = GameStarter.UnseenCrashNotice();
+        if (Notice is null && !ChooseGame && LauncherSettings.Load().GameFolder is { } saved && GameLocator.IsGameFolder(saved))
         {
-            try { GameStarter.Start(saved, GameArguments); return 0; }
-            catch (Exception e) { Console.Error.WriteLine(e.Message); }   // the window explains it
+            try
+            {
+                DateTime started = DateTime.UtcNow;
+                Notice = GameStarter.WatchStartAsync(GameStarter.Start(saved, GameArguments), started).GetAwaiter().GetResult();
+                if (Notice is null) return 0;
+                Console.Error.WriteLine(Notice);
+            }
+            catch (Exception e) { Notice = "The game could not start: " + e.Message; }
         }
         return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }

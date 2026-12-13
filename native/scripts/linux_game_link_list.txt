@@ -75,6 +75,7 @@ src/rz/cRZSysServPtr.cpp
 src/rz/PathUtils.cpp
 src/platform/MacTools.cpp
 src/platform/GameDataPath.cpp
+src/platform/SystemInfo.cpp
 src/gz/RZServices.cpp
 src/sc4/Exemplar.cpp
 src/sc4/AppResources.cpp

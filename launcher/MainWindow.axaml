@@ -3,7 +3,7 @@
         xmlns:local="using:OpenCityBuilder.Launcher"
         x:Class="OpenCityBuilder.Launcher.MainWindow"
         x:DataType="local:MainWindow"
-        Title="Open City Builder" Width="640" Height="460" MinWidth="520" MinHeight="400"
+        Title="Open City Builder" Width="680" Height="460" MinWidth="600" MinHeight="400"
         WindowStartupLocation="CenterScreen" Icon="avares://open-city-builder/Assets/logo-256.png">
   <Border Margin="14" CornerRadius="12" BorderBrush="{StaticResource PanelEdgeDark}" BorderThickness="2" BoxShadow="0 3 10 0 #60000000">
    <Border Background="{StaticResource PanelBrush}" CornerRadius="10" BorderBrush="{StaticResource PanelEdgeLight}" BorderThickness="1.5">
@@ -35,12 +35,14 @@
         </Panel>
       </Border>
       <TextBlock Grid.Row="3" x:Name="Status" Margin="2,8,2,0" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource DimTextBrush}" />
-      <Grid Grid.Row="4" ColumnDefinitions="Auto,Auto,*,Auto,Auto" Margin="0,12,0,0">
+      <Grid Grid.Row="4" ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto" Margin="0,12,0,0">
         <Button Classes="sc4" Content="Browse…" Click="OnBrowse" />
         <Button Grid.Column="1" Classes="sc4" Content="Logs Folder" Margin="10,0,0,0" Click="OnLogs"
                 ToolTip.Tip="The game's session logs and crash reports: attach the newest to a bug report" />
-        <Button Grid.Column="3" Classes="sc4" Content="Quit" Margin="0,0,10,0" Click="OnQuit" />
-        <Button Grid.Column="4" x:Name="Play" Classes="sc4" Content="Play" IsDefault="True" IsEnabled="False" Click="OnPlay" />
+        <Button Grid.Column="2" Classes="sc4" Content="Diagnostics…" Margin="10,0,0,0" Click="OnCollect"
+                ToolTip.Tip="Save the logs and crash reports in one zip for a bug report, with your user name, computer name and home folder replaced" />
+        <Button Grid.Column="4" Classes="sc4" Content="Quit" Margin="10,0,10,0" Click="OnQuit" />
+        <Button Grid.Column="5" x:Name="Play" Classes="sc4" Content="Play" IsDefault="True" IsEnabled="False" Click="OnPlay" />
       </Grid>
     </Grid>
    </Border>

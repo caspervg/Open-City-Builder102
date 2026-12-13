@@ -7,6 +7,7 @@
 set -euo pipefail
 V=${1:?usage: packaging/build-windows-release.sh VERSION}
 R="$(cd "$(dirname "$0")/.." && pwd)"; P="$R/packaging"; OUT="$P/out/$V-windows"; CPUS=${CPUS:-24-31}
+BID=$(git -C "$R" rev-parse --short=8 HEAD)$(git -C "$R" diff --quiet HEAD -- native 2>/dev/null || echo +changes)   # the game's build stamp
 IMAGE=ocb-build-windows:1; SDK=mcr.microsoft.com/dotnet/sdk:10.0; NSIS=localhost/ocb-nsis:debian13
 STEM=open-city-builder-$V-windows-x64
 rm -rf "$OUT"; mkdir -p "$OUT/payload/Open City Builder"
@@ -16,7 +17,7 @@ echo "== build image"
 taskset -c "$CPUS" nice -n 10 podman build -q -t $IMAGE -f "$P/build-windows.Containerfile" "$P" > /dev/null
 
 echo "== game"
-taskset -c "$CPUS" nice -n 10 podman run --rm --network none -v "$R:/w" -w /w/native $IMAGE bash -c '
+taskset -c "$CPUS" nice -n 10 podman run --rm --network none -e OCB_VERSION="$V" -e OCB_BUILD_ID="$BID" -v "$R:/w" -w /w/native $IMAGE bash -c '
   set -e
   JOBS=8 WERROR=1 bash scripts/build_linux_game.sh windows
   x86_64-w64-mingw32-objcopy --only-keep-debug build/sc4_game.exe build/sc4_game.exe.debug

@@ -108,6 +108,14 @@ if [ -s "$FAILED" ]; then
   rm -f "$FAILED"; exit 1
 fi
 rm -f "$FAILED"
+# The build stamp (platform/SystemInfo.cpp, the session log's first line): the release scripts pass OCB_VERSION and OCB_BUILD_ID;
+# otherwise the version is "dev" and the id the commit read here. Recompiled every build so a stamp never outlives its build.
+if [ -z "${OCB_BUILD_ID:-}" ] && git -C .. rev-parse --short=8 HEAD > /dev/null 2>&1; then
+  OCB_BUILD_ID=$(git -C .. rev-parse --short=8 HEAD)$(git -C .. diff --quiet HEAD -- . 2>/dev/null || echo +changes)
+fi
+SI=$OBJ/src_platform_SystemInfo.cpp.o
+$CXX_CMD $CF -DOCB_VERSION_STRING="\"${OCB_VERSION:-dev}\"" -DOCB_BUILD_ID_STRING="\"${OCB_BUILD_ID:-unknown}\"" -MMD -MF "$SI.d" \
+  -c src/platform/SystemInfo.cpp -o "$SI" 2> "$SI.err" || { cat "$SI.err"; exit 1; }
 # Every object's warnings (kept in <object>.err from its last compile), each once.
 WARNINGS=$(for s in $(grep -v '^#' $LIST); do cat "$OBJ/$(echo "$s" | tr '/' '_').o.err" 2>/dev/null; done | grep -E '^[^ ]+:[0-9]+:[0-9]+: warning:' | sort -u)
 if [ -n "$WARNINGS" ]; then

@@ -8,6 +8,7 @@
 //
 // The game data: $SC4_GAME_CONTENTS (a folder with GameData/ inside), else game/ in the repository (platform/GameDataPath).
 #include "platform/CrashLog.h"
+#include "platform/SystemInfo.h"
 #if defined(_WIN32)
 #include "ocb_windows.h"
 #endif
@@ -17,6 +18,7 @@
 #include <png.h>
 
 #include <algorithm>
+#include <atomic>
 #include <ctime>
 #if !defined(_WIN32)
 #include <unistd.h>
@@ -3884,6 +3886,29 @@ static void LeakCheckAtExit() {
 // The session log: a player's start (no terminal to print to) writes everything the game prints to
 // <state folder>/logs/session-<date>-<time>.log, the newest 10 kept (the wiki's Playing the Game lists the folder). Started from a
 // terminal, or scripted (the kits keep their own logs), the output stays where it was.
+// The driver's own error and warning messages (GL 4.3 or GL_KHR_debug) go to the log, the first 30 of them: a player's session
+// log then shows why something did not draw. Notifications and performance hints stay out.
+void APIENTRY LogGlMessage(GLenum, GLenum type, GLuint id, GLenum severity, GLsizei, const GLchar* message, const void*) {
+    static std::atomic<int> count{0};
+    if (severity == GL_DEBUG_SEVERITY_NOTIFICATION || type == GL_DEBUG_TYPE_PERFORMANCE || type == GL_DEBUG_TYPE_PUSH_GROUP ||
+        type == GL_DEBUG_TYPE_POP_GROUP)
+        return;
+    const int n = ++count;
+    if (n <= 30)
+        std::printf("gl message: %s %u (%s): %s\n", type == GL_DEBUG_TYPE_ERROR ? "error" : "warning", id,
+                    severity == GL_DEBUG_SEVERITY_HIGH ? "high" : severity == GL_DEBUG_SEVERITY_MEDIUM ? "medium" : "low", message);
+    else if (n == 31)
+        std::printf("gl message: more messages follow; not logged\n");
+}
+
+void EnableGlMessageLog() {
+    if (std::getenv("SC4_NOGLMESSAGES") || (epoxy_gl_version() < 43 && !epoxy_has_gl_extension("GL_KHR_debug"))) return;
+    glEnable(GL_DEBUG_OUTPUT);
+    glDebugMessageControl(GL_DONT_CARE, GL_DONT_CARE, GL_DEBUG_SEVERITY_NOTIFICATION, 0, nullptr, GL_FALSE);
+    glDebugMessageControl(GL_DONT_CARE, GL_DEBUG_TYPE_PERFORMANCE, GL_DONT_CARE, 0, nullptr, GL_FALSE);
+    glDebugMessageCallback(LogGlMessage, nullptr);
+}
+
 void OpenSessionLog() {
 #if defined(_WIN32)
     const bool terminal = _isatty(_fileno(stdout)) != 0;
@@ -3973,6 +3998,19 @@ int main(int argc, char** argv) {
         setenv("GALLIUM_DRIVER", "llvmpipe", 1);
     }
     if (!SDL_Init(SDL_INIT_VIDEO)) { std::fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
+    // The session log's header: which build, on what computer (a player's report starts from these lines)
+    std::printf("Open City Builder %s (build %s)\n", platform::BuildVersion(), platform::BuildId());
+    {
+        const std::string cpu = platform::ProcessorName();
+        std::printf("system: %s; %s%s%d logical cores; %d MB memory\n", platform::OperatingSystemName().c_str(), cpu.c_str(),
+                    cpu.empty() ? "" : ", ", SDL_GetNumLogicalCPUCores(), SDL_GetSystemRAM());
+        const char* session = std::getenv("XDG_SESSION_TYPE");
+        const char* desktop = std::getenv("XDG_CURRENT_DESKTOP");
+        std::printf("video: SDL %d.%d.%d, %s driver%s%s%s%s%s\n", SDL_VERSIONNUM_MAJOR(SDL_GetVersion()), SDL_VERSIONNUM_MINOR(SDL_GetVersion()),
+                    SDL_VERSIONNUM_MICRO(SDL_GetVersion()), SDL_GetCurrentVideoDriver() ? SDL_GetCurrentVideoDriver() : "no",
+                    session ? ", session " : "", session ? session : "", desktop ? ", desktop " : "", desktop ? desktop : "",
+                    std::getenv("GAMESCOPE_WAYLAND_DISPLAY") ? ", under gamescope" : "");
+    }
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
@@ -4094,11 +4132,14 @@ int main(int argc, char** argv) {
     if (gd::cGLGDriver::SoftwareRendering()) std::printf("renderer: software (the Graphic Options' Software choice)\n");
     SDL_GL_SetSwapInterval(1);
     std::printf("gl: %s / %s\n", reinterpret_cast<const char*>(glGetString(GL_RENDERER)), reinterpret_cast<const char*>(glGetString(GL_VERSION)));
+    EnableGlMessageLog();
     std::printf("game data: %s\n", platform::GameDataDir().c_str());
     if (std::error_code missing; !std::filesystem::exists(platform::GameDataDir() + "SimCity_1.dat", missing)) {
         // started without the launcher (open-city-builder), or the folder it was given has gone
-        const std::string text = "The game's files were not found in " + platform::GameDataDir() +
-                                 "\n\nStart Open City Builder from its launcher (open-city-builder) to choose your game folder.";
+        const char* given = std::getenv("SC4_GAME_DIR");
+        const std::string text = (given && *given ? "The game's files were not found in " + platform::GameDataDir() + "\n\n"
+                                                  : std::string("No game folder was given.\n\n")) +
+                                 "Start Open City Builder from its launcher (open-city-builder) to choose your game folder.";
         std::fprintf(stderr, "%s\n", text.c_str());
         if (interactive) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Open City Builder", text.c_str(), gWindow);
         return 3;

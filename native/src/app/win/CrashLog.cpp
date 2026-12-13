@@ -4,6 +4,7 @@
 // minidump next to it (MiniDumpWriteDump, the format Windows debuggers read); then the default handling (Windows Error
 // Reporting) goes on. The newest 10 reports are kept.
 #include "platform/CrashLog.h"
+#include "platform/SystemInfo.h"
 
 #include "ocb_windows.h"
 
@@ -72,6 +73,7 @@ LONG WINAPI Filter(EXCEPTION_POINTERS* pointers) {
         if (!out) continue;
         std::fprintf(out, "Open City Builder crashed: %s (0x%08lx) at %s\n", record ? ExceptionName(record->ExceptionCode) : "?",
                      record ? record->ExceptionCode : 0ul, where);
+        std::fprintf(out, "version %s, build %s\n", BuildVersion(), BuildId());
         if (record && record->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && record->NumberParameters >= 2)
             std::fprintf(out, "  %s address 0x%llx\n", record->ExceptionInformation[0] == 1 ? "writing" : "reading",
                          static_cast<unsigned long long>(record->ExceptionInformation[1]));

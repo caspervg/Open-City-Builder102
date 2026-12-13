@@ -3,6 +3,7 @@
 // the text is written with write(2), and numbers are formatted by hand. glibc's backtrace() is loaded once at install
 // (its first call can allocate); on a C library without <execinfo.h> (musl) the report has no backtrace, the rest stays.
 #include "platform/CrashLog.h"
+#include "platform/SystemInfo.h"
 
 #include <dlfcn.h>
 #if defined(__linux__)
@@ -94,6 +95,11 @@ const char* SignalName(int sig) {
 void WriteReport(int fd, int sig, const siginfo_t* info) {
     char number[32];
     Put(fd, "==== Open City Builder crashed ====\n");
+    Put(fd, "version ");
+    Put(fd, BuildVersion());
+    Put(fd, ", build ");
+    Put(fd, BuildId());
+    Put(fd, "\n");
     Put(fd, "signal: ");
     Put(fd, SignalName(sig));
     Put(fd, " (");

@@ -34,6 +34,7 @@ public partial class MainWindow : Window
         Status.Text = saved is not null && !savedValid ? "The folder chosen before is gone or incomplete: " + saved
                     : Found.Count == 0 ? "" : Found.Count == 1 ? "Found one installed copy." : $"Found {Found.Count} installed copies.";
         if (Found.Count > 0) Installs.SelectedIndex = savedValid ? Found.ToList().FindIndex(i => i.Folder == saved) : 0;
+        if (Program.Notice is { } notice) Status.Text = notice;
     }
 
     void OnSelectionChanged(object? sender, SelectionChangedEventArgs e) => Play.IsEnabled = Installs.SelectedItem is GameInstall;
@@ -61,14 +62,22 @@ public partial class MainWindow : Window
         Status.Text = folder == path ? "" : "Found the game in " + folder;
     }
 
-    void OnPlay(object? sender, RoutedEventArgs e)
+    async void OnPlay(object? sender, RoutedEventArgs e)
     {
         if (Installs.SelectedItem is not GameInstall install) return;
         try
         {
-            new LauncherSettings { GameFolder = install.Folder }.Save();
-            GameStarter.Start(install.Folder, Program.GameArguments);
-            Close();
+            LauncherSettings settings = LauncherSettings.Load();
+            settings.GameFolder = install.Folder;
+            settings.Save();
+            DateTime started = DateTime.UtcNow;
+            var game = GameStarter.Start(install.Folder, Program.GameArguments);
+            Hide();   // out of the game's way while the start is watched
+            string? failed = await GameStarter.WatchStartAsync(game, started);
+            if (failed is null) { Close(); return; }
+            Status.Text = failed;
+            Show();
+            Activate();
         }
         catch (Exception ex)
         {
@@ -81,18 +90,30 @@ public partial class MainWindow : Window
     // The folder the game writes its session logs and crash reports to (the game's own StateDirectoryPath), in the file manager.
     async void OnLogs(object? sender, RoutedEventArgs e)
     {
-        string folder = LogFolder();
+        string folder = Diagnostics.StateFolder;
         Directory.CreateDirectory(folder);
         if (!await Launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(folder))) Status.Text = "The logs are in " + folder;
     }
 
-    static string LogFolder()
+    // One zip of the logs, crash reports and configuration log for a bug report, saved where the player picks (the system's
+    // save dialog: the desktop portal on Linux).
+    async void OnCollect(object? sender, RoutedEventArgs e)
     {
-        if (OperatingSystem.IsWindows())
-            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Open City Builder");
-        string home = Environment.GetEnvironmentVariable("HOME") ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        if (OperatingSystem.IsMacOS()) return Path.Combine(home, "Library", "Logs", "Open City Builder");
-        string? state = Environment.GetEnvironmentVariable("XDG_STATE_HOME");
-        return Path.Combine(string.IsNullOrEmpty(state) || !Path.IsPathRooted(state) ? Path.Combine(home, ".local", "state") : state, "open-city-builder");
+        IStorageFile? file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "Save the diagnostics for a bug report",
+            SuggestedFileName = "open-city-builder-diagnostics-" + DateTime.Now.ToString("yyyyMMdd-HHmm") + ".zip",
+            DefaultExtension = "zip",
+            FileTypeChoices = [new FilePickerFileType("Zip archive") { Patterns = ["*.zip"] }],
+        });
+        if (file?.TryGetLocalPath() is not { } path) return;
+        Status.Text = "Collecting…";
+        try
+        {
+            int count = await Task.Run(() => Diagnostics.Collect(path));   // file reads and compression: off the UI thread
+            Status.Text = $"Saved {count} files to {path}. Your user name, computer name and home folder are replaced in them; " +
+                          "attach the zip to your bug report.";
+        }
+        catch (Exception ex) { Status.Text = "The diagnostics could not be saved: " + ex.Message; }
     }
 }

@@ -9,6 +9,7 @@
 set -euo pipefail
 V=${1:?usage: packaging/build-release.sh VERSION}
 R="$(cd "$(dirname "$0")/.." && pwd)"; P="$R/packaging"; OUT="$P/out/$V"; CPUS=${CPUS:-24-31}
+BID=$(git -C "$R" rev-parse --short=8 HEAD)$(git -C "$R" diff --quiet HEAD -- native 2>/dev/null || echo +changes)   # the game's build stamp
 SDK=mcr.microsoft.com/dotnet/sdk:10.0; ID=io.github.codingncaffeine.OpenCityBuilder; IMAGE=ocb-build:22.04
 NCPU=$(( $(echo "$CPUS" | cut -d- -f2) - $(echo "$CPUS" | cut -d- -f1) + 1 ))
 rm -rf "$OUT"; mkdir -p "$OUT"
@@ -25,7 +26,7 @@ echo "== build image"
 taskset -c "$CPUS" nice -n 10 podman build -q -t $IMAGE -f "$P/build.Containerfile" "$P" > /dev/null
 
 echo "== game"
-taskset -c "$CPUS" nice -n 10 podman run --rm --network none -v "$R:/w" -w /w/native $IMAGE bash -c '
+taskset -c "$CPUS" nice -n 10 podman run --rm --network none -e OCB_VERSION="$V" -e OCB_BUILD_ID="$BID" -v "$R:/w" -w /w/native $IMAGE bash -c '
   set -e
   LIBS="$(pkg-config --static --libs sdl3) $(pkg-config --static --libs libavformat libavcodec libswscale libswresample libavutil)"
   LIBS="$LIBS -L/opt/deps/lib -Wl,-Bstatic -ljpeg -lmpg123 -Wl,-Bdynamic -lm $(pkg-config --libs epoxy freetype2 libpng zlib)"
@@ -100,7 +101,7 @@ if [ "${SKIP_MUSL:-0}" != 1 ]; then
 echo "== musl"
 MIMAGE=ocb-build-musl:3.22
 taskset -c "$CPUS" nice -n 10 podman build -q -t $MIMAGE -f "$P/build-musl.Containerfile" "$P" > /dev/null
-taskset -c "$CPUS" nice -n 10 podman run --rm --network none -v "$R:/w" -w /w/native $MIMAGE bash -c '
+taskset -c "$CPUS" nice -n 10 podman run --rm --network none -e OCB_VERSION="$V" -e OCB_BUILD_ID="$BID" -v "$R:/w" -w /w/native $MIMAGE bash -c '
   set -e
   LIBS="$(pkg-config --static --libs sdl3) $(pkg-config --static --libs libavformat libavcodec libswscale libswresample libavutil)"
   LIBS="$LIBS -L/opt/deps/lib -Wl,-Bstatic -ljpeg -lmpg123 -Wl,-Bdynamic -lm $(pkg-config --libs epoxy freetype2 libpng zlib)"

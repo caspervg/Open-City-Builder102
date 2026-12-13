@@ -11,13 +11,44 @@ public static class GameStarter
             ? binary
             : Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "sc4_game.exe" : OperatingSystem.IsMacOS() ? "sc4_game" : "sc4_game_linux");
 
-    /// <summary>Starts the game and returns at once (the launcher then exits); throws when the binary cannot start.</summary>
-    public static void Start(string gameFolder, IReadOnlyList<string> arguments)
+    /// <summary>How long the launcher watches a started game: a game that stops with an error within this time failed to start,
+    /// and the launcher window says so (with the end of the session log) instead of vanishing with it.</summary>
+    public static readonly TimeSpan StartWatch = TimeSpan.FromSeconds(15);
+
+    /// <summary>Starts the game and returns its process; throws when the binary cannot start.</summary>
+    public static Process Start(string gameFolder, IReadOnlyList<string> arguments)
     {
         var start = new ProcessStartInfo(GameBinary) { UseShellExecute = false };
         foreach (string argument in arguments) start.ArgumentList.Add(argument);
         start.Environment["SC4_GAME_DIR"] = gameFolder;
-        using Process? game = Process.Start(start);
-        if (game is null) throw new InvalidOperationException("The game did not start: " + GameBinary);
+        return Process.Start(start) ?? throw new InvalidOperationException("The game did not start: " + GameBinary);
+    }
+
+    /// <summary>Waits up to StartWatch for the game: a text for the player when it stopped with an error in that time, else null.</summary>
+    public static async Task<string?> WatchStartAsync(Process game, DateTime startedUtc)
+    {
+        using (game)
+        {
+            using var timeout = new CancellationTokenSource(StartWatch);
+            try { await game.WaitForExitAsync(timeout.Token); }
+            catch (OperationCanceledException) { return null; }   // still running: started
+            if (game.ExitCode == 0) return null;
+            string tail = Diagnostics.SessionTail(startedUtc, 8);
+            return $"The game stopped while starting (exit code {game.ExitCode})." +
+                   (tail.Length > 0 ? " The end of its log:\n" + tail : "") +
+                   "\nDiagnostics… saves the logs for a bug report.";
+        }
+    }
+
+    /// <summary>A text about a crash report the player has not been told about yet (and marks it told), else null.</summary>
+    public static string? UnseenCrashNotice()
+    {
+        FileInfo? report = Diagnostics.NewestCrashReport();
+        LauncherSettings settings = LauncherSettings.Load();
+        if (report is null || report.Name == settings.SeenCrashReport) return null;
+        settings.SeenCrashReport = report.Name;
+        settings.Save();
+        return "The game crashed on " + report.LastWriteTime.ToString("g") + ". Diagnostics… saves its report and the logs " +
+               "for a bug report.";
     }
 }

@@ -8,6 +8,9 @@ public sealed class LauncherSettings
 {
     public string? GameFolder { get; set; }
 
+    /// <summary>The newest crash report the launcher has already told the player about (its file name).</summary>
+    public string? SeenCrashReport { get; set; }
+
     // Linux: $XDG_CONFIG_HOME/open-city-builder (~/.config/...); Windows: %APPDATA%\Open City Builder; macOS: ~/Library/Application
     // Support/Open City Builder (the wiki page Playing the Game lists every file the game and the launcher keep).
     static string FilePath
