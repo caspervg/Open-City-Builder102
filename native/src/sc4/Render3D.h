@@ -562,6 +562,7 @@ public:
     void DoTranslatedViewUpdate(int dx, int dy);                    // @ 0x100763ac6
     void DoPartialViewUpdate(const cRZRect& rect, ViewUpdateReason reason);   // @ 0x100764a6c
     void DoViewCleanup();                                           // @ 0x1007660ee
+    void ApplyViewEffects();                                        // Port (phase 21): the built-in visual effects over the view
     void ProcessDirtyRectangleQueue();                              // @ 0x1007661ba
     void GetVisibleContainerRect(SC4RectFloat& out, FrustumType frustum);        // @ 0x100765194
     void GetViewFrustumContainerRect(SC4RectFloat& out);            // @ 0x100766b22

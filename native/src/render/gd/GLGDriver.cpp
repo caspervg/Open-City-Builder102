@@ -451,6 +451,179 @@ struct cGLGDriver::Impl {
         void SaveFromFrame(int sx, int sy, int cw, int ch, int dx, int dy) override { Copy(true, sx, sy, cw, ch, dx, dy); }
         void RestoreToFrame(int sx, int sy, int cw, int ch, int dx, int dy) override { Copy(false, sx, sy, cw, ch, dx, dy); }
     } store{this};
+    // ---- the built-in visual effects' pass (ViewEffects.h): a copy of the view as its source, drawn back into the frame's colour
+    // only (no depth attachment), so the pass samples the frame's depth texture and writes nothing it reads ----
+    struct Effects final : IViewEffects {
+        Impl* m;
+        GLuint program = 0, vao = 0, source = 0, sourceFbo = 0, outFbo = 0, sampler = 0;
+        GLint params[4] = {-1, -1, -1, -1};
+        // bloom: the bright pass and the blur (bloom.glsl), two quarter-size half-float targets, a linear sampler
+        GLuint brightProgram = 0, blurProgram = 0, bloom[2] = {}, bloomFbo[2] = {}, linear = 0;
+        GLint brightParams[2] = {-1, -1}, blurParams[2] = {-1, -1};
+        std::uint32_t w = 0, h = 0;
+        GLuint target = 0;   // the frame colour texture outFbo writes to
+        bool failed = false;
+        explicit Effects(Impl* impl) : m(impl) {}
+        bool Ready() {
+            if (failed) return false;
+            if (!program) {
+                static const char* const kVertex = "#version 330 core\nvoid main() {\n"
+                    "    vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));\n"
+                    "    gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n}\n";
+                static const char* const kBody =
+#include "view_effects_glsl.inc"
+                    ;
+                static const char* const kBloom =
+#include "bloom_glsl.inc"
+                    ;
+                const auto link = [&](const std::string& fragment) -> GLuint {
+                    const GLuint vs = Compile(GL_VERTEX_SHADER, kVertex), fs = Compile(GL_FRAGMENT_SHADER, fragment);
+                    const GLuint p = glCreateProgram();
+                    glAttachShader(p, vs);
+                    glAttachShader(p, fs);
+                    glLinkProgram(p);
+                    glDeleteShader(vs);
+                    glDeleteShader(fs);
+                    GLint ok = 0;
+                    glGetProgramiv(p, GL_LINK_STATUS, &ok);
+                    if (!ok) {
+                        char log[2048];
+                        glGetProgramInfoLog(p, sizeof log, nullptr, log);
+                        std::fprintf(stderr, "cGLGDriver effects program error: %s\n", log);
+                        glDeleteProgram(p);
+                        return 0;
+                    }
+                    return p;
+                };
+                program = link(std::string("#version 330 core\nuniform sampler2D uScene;\nuniform sampler2D uDepth;\nuniform sampler2D uBloom;\n"
+                                           "uniform vec4 P0, P1, P2, P3;\nout vec4 fragColor;\n#define ROWS_UP 1.0\n") + kBody);
+                const std::string bloomHeader = "#version 330 core\nuniform sampler2D uSource;\nuniform vec4 B0, B1;\nout vec4 fragColor;\n";
+                brightProgram = link(bloomHeader + "#define BLOOM_BRIGHT 1\n" + kBloom);
+                blurProgram = link(bloomHeader + "#define BLOOM_BLUR 1\n" + kBloom);
+                if (!program || !brightProgram || !blurProgram) {
+                    failed = true;
+                    return false;
+                }
+                glUseProgram(program);
+                glUniform1i(glGetUniformLocation(program, "uScene"), 0);
+                glUniform1i(glGetUniformLocation(program, "uDepth"), 1);
+                glUniform1i(glGetUniformLocation(program, "uBloom"), 2);
+                static const char* const kNames[4] = {"P0", "P1", "P2", "P3"};
+                for (int i = 0; i < 4; ++i) params[i] = glGetUniformLocation(program, kNames[i]);
+                for (GLuint p : {brightProgram, blurProgram}) {
+                    glUseProgram(p);
+                    glUniform1i(glGetUniformLocation(p, "uSource"), 0);
+                }
+                brightParams[0] = glGetUniformLocation(brightProgram, "B0");
+                brightParams[1] = glGetUniformLocation(brightProgram, "B1");
+                blurParams[0] = glGetUniformLocation(blurProgram, "B0");
+                blurParams[1] = glGetUniformLocation(blurProgram, "B1");
+                glGenSamplers(1, &linear);
+                glSamplerParameteri(linear, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                glSamplerParameteri(linear, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+                glSamplerParameteri(linear, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+                glSamplerParameteri(linear, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+                glGenVertexArrays(1, &vao);
+                glGenSamplers(1, &sampler);
+                glSamplerParameteri(sampler, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+                glSamplerParameteri(sampler, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+                glSamplerParameteri(sampler, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+                glSamplerParameteri(sampler, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            }
+            if (w != m->pixelWidth || h != m->pixelHeight || target != m->frameColor) {
+                if (source) glDeleteTextures(1, &source);
+                if (sourceFbo) glDeleteFramebuffers(1, &sourceFbo);
+                if (outFbo) glDeleteFramebuffers(1, &outFbo);
+                w = m->pixelWidth;
+                h = m->pixelHeight;
+                target = m->frameColor;
+                glGenTextures(1, &source);
+                glBindTexture(GL_TEXTURE_2D, source);
+                glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, GLsizei(w), GLsizei(h));
+                glGenFramebuffers(1, &sourceFbo);
+                glBindFramebuffer(GL_FRAMEBUFFER, sourceFbo);
+                glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, source, 0);
+                glGenFramebuffers(1, &outFbo);
+                glBindFramebuffer(GL_FRAMEBUFFER, outFbo);
+                glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, target, 0);
+                if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) failed = true;
+                for (int i = 0; i < 2; ++i) {
+                    if (bloom[i]) glDeleteTextures(1, &bloom[i]);
+                    if (bloomFbo[i]) glDeleteFramebuffers(1, &bloomFbo[i]);
+                    glGenTextures(1, &bloom[i]);
+                    glBindTexture(GL_TEXTURE_2D, bloom[i]);
+                    glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA16F, GLsizei(BloomSize(w)), GLsizei(BloomSize(h)));
+                    glGenFramebuffers(1, &bloomFbo[i]);
+                    glBindFramebuffer(GL_FRAMEBUFFER, bloomFbo[i]);
+                    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, bloom[i], 0);
+                    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) failed = true;
+                }
+                glBindFramebuffer(GL_FRAMEBUFFER, m->frameFbo);
+            }
+            return !failed;
+        }
+        void ApplyToView(int x, int y, int width, int height, const float* projection) override {
+            if (m->contextGone || width <= 0 || height <= 0) return;
+            m->Dirty();
+            if (!Ready()) return;
+            int x0 = std::clamp(m->PX(std::uint32_t(std::max(0, x))), 0, int(w)), y0 = std::clamp(m->PY(std::uint32_t(std::max(0, y))), 0, int(h));
+            int x1 = std::clamp(m->PX(std::uint32_t(std::max(0, x + width))), x0, int(w)), y1 = std::clamp(m->PY(std::uint32_t(std::max(0, y + height))), y0, int(h));
+            if (x1 <= x0 || y1 <= y0) return;
+            glDisable(GL_SCISSOR_TEST);
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, m->frameFbo);
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, sourceFbo);
+            glBlitFramebuffer(x0, y0, x1, y1, x0, y0, x1, y1, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+            glDisable(GL_BLEND);
+            glDisable(GL_DEPTH_TEST);
+            glDisable(GL_CULL_FACE);
+            glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+            glBindVertexArray(vao);
+            const ViewEffectSettings settings = CurrentViewEffectSettings();
+            if (settings.bloom) {   // the frame's bright parts, a quarter of its size, blurred across and down
+                const std::uint32_t bw = BloomSize(w), bh = BloomSize(h);
+                glViewport(0, 0, GLsizei(bw), GLsizei(bh));
+                glActiveTexture(GL_TEXTURE0);
+                const auto pass = [&](GLuint prog, const GLint* where, GLuint from, GLuint to, std::uint32_t fw, std::uint32_t fh, float dx, float dy) {
+                    glBindFramebuffer(GL_FRAMEBUFFER, to);
+                    glUseProgram(prog);
+                    const BloomParams b = MakeBloomParams(fw, fh, bw, bh, dx, dy);
+                    glUniform4fv(where[0], 1, b.b0);
+                    glUniform4fv(where[1], 1, b.b1);
+                    glBindTexture(GL_TEXTURE_2D, from);
+                    glBindSampler(0, linear);
+                    glDrawArrays(GL_TRIANGLES, 0, 3);
+                };
+                pass(brightProgram, brightParams, source, bloomFbo[0], w, h, 0, 0);
+                pass(blurProgram, blurParams, bloom[0], bloomFbo[1], bw, bh, 1, 0);
+                pass(blurProgram, blurParams, bloom[1], bloomFbo[0], bw, bh, 0, 1);
+            }
+            glBindFramebuffer(GL_FRAMEBUFFER, outFbo);
+            glViewport(0, 0, GLsizei(w), GLsizei(h));
+            glEnable(GL_SCISSOR_TEST);
+            glScissor(x0, y0, x1 - x0, y1 - y0);
+            glUseProgram(program);
+            const ViewEffectParams p = MakeViewEffectParams(settings, w, h, projection, float(w) / float(m->width));
+            glUniform4fv(params[0], 1, p.p0);
+            glUniform4fv(params[1], 1, p.p1);
+            glUniform4fv(params[2], 1, p.p2);
+            glUniform4fv(params[3], 1, p.p3);
+            glActiveTexture(GL_TEXTURE0);
+            glBindTexture(GL_TEXTURE_2D, source);
+            glBindSampler(0, sampler);
+            glActiveTexture(GL_TEXTURE1);
+            glBindTexture(GL_TEXTURE_2D, m->frameDepth);
+            glBindSampler(1, sampler);
+            glActiveTexture(GL_TEXTURE2);
+            glBindTexture(GL_TEXTURE_2D, bloom[0]);
+            glBindSampler(2, linear);
+            glActiveTexture(GL_TEXTURE0);
+            glDrawArrays(GL_TRIANGLES, 0, 3);
+            glBindSampler(2, 0);
+            glBindFramebuffer(GL_FRAMEBUFFER, m->frameFbo);
+            m->Dirty();   // the next draw sets everything again (programs, textures, samplers, the vertex array)
+            ++m->draws;
+        }
+    } effects{this};
     sGDMode currentMode{};
     std::unordered_map<std::uint32_t, Texture> textures;
     nSGLDX7::cTextureStageData records[2];
@@ -714,6 +887,7 @@ std::unique_ptr<cGLGDriver> cGLGDriver::Create(std::uint32_t width, std::uint32_
 }
 
 IBackingStore* cGLGDriver::BackingStore() { return &impl_->store; }
+IViewEffects* cGLGDriver::ViewEffects() { return &impl_->effects; }
 
 std::uint32_t cGLGDriver::DrawCalls() const { return impl_->draws; }
 void cGLGDriver::DetachContext() { impl_->contextGone = true; }

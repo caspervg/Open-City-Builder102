@@ -4,6 +4,7 @@
 // stats strings, the per-frame draw pass (0x100763ac6..0x1007663a8) and — since RENDER3D-2 — the model change queue
 // and the quad-grid rebuild (0x10076113a..0x1007657c6). DoMessage (0x100762b36) is ported but for the backing-store
 // switch; UpdateVisibleTerrainMetrics (0x1007630ca) and picking are ported too.
+#include "render/gd/ViewEffects.h"
 #include "sc4/WinAnimationRecorder.h"
 #include "platform/LiveCount.h"
 #if defined(__GLIBC__)
@@ -2914,7 +2915,10 @@ void cSC43DRender::Draw() {
         const bool translated = AttemptTranslatedViewUpdate(viewOffsetX_, viewOffsetY_);
         viewOffsetX_ = 0;
         viewOffsetY_ = 0;
-        if (translated) return;
+        if (translated) {
+            ApplyViewEffects();
+            return;
+        }
     }
     if (inDraw_) return;
     inDraw_ = true;
@@ -3045,6 +3049,17 @@ void cSC43DRender::Draw() {
     }
     drawContext_->SetViewUpdateReason(kViewUpdateNone);
     inDraw_ = false;
+    ApplyViewEffects();
+}
+
+// Port (phase 21): the built-in visual effects over the finished city view, before the windows over it are drawn. The picture the
+// renderer keeps (the frame between frames, the backing store) is its own: every frame restores or redraws the whole view
+// before this runs, so an effect never applies to its own output.
+void cSC43DRender::ApplyViewEffects() {
+    if (!mpGDriver || !camera_ || !gd::CurrentViewEffectSettings().Any()) return;
+    gd::IViewEffects* effects = nullptr;
+    if (!mpGDriver->Punt(gd::kViewEffectsExtension, &effects) || !effects) return;
+    effects->ApplyToView(0, 0, static_cast<int>(viewportWidth_), static_cast<int>(viewportHeight_), camera_->ProjectionMatrix());
 }
 
 // ---------------------------------------------------------------------------------------------

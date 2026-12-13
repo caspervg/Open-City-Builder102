@@ -76,14 +76,20 @@ CF="$CF -Ibuild/generated"
 if [ "$MODE" != macos ]; then
   GLSLANG=$(command -v glslangValidator || true)
   [ -n "$GLSLANG" ] || { echo "glslangValidator (glslang) is needed to build the Vulkan driver's shaders"; exit 1; }
-  for sh in vert frag; do
-    src=src/render/vk/shaders/gd.$sh; inc=build/generated/vk_gd_$sh.inc
-    if [ ! -f "$inc" ] || [ "$src" -nt "$inc" ]; then
-      var=kGd$(echo ${sh:0:1} | tr a-z A-Z)${sh:1}
+  # gd.vert -> kGdVert, bloom_blur.frag -> kBloomBlurFrag (an include of render/shaders/*.glsl recompiles every one)
+  for src in src/render/vk/shaders/*.vert src/render/vk/shaders/*.frag; do
+    file=$(basename "$src"); inc=build/generated/vk_${file/./_}.inc
+    if [ ! -f "$inc" ] || [ "$src" -nt "$inc" ] || [ -n "$(find src/render/shaders -name '*.glsl' -newer "$inc")" ]; then
+      var=k$(echo "${file/./_}" | sed -E 's/(^|_)([a-z])/\U\2/g')
       "$GLSLANG" -V --target-env vulkan1.1 --quiet --vn "$var" -o "$inc" "$src" || exit 1
     fi
   done
 fi
+# The effects' shared shader bodies (render/shaders/*.glsl) as C++ strings for the OpenGL driver, which compiles them at run time.
+for glsl in src/render/shaders/*.glsl; do
+  inc=build/generated/$(basename "${glsl%.glsl}")_glsl.inc
+  if [ ! -f "$inc" ] || [ "$glsl" -nt "$inc" ]; then { printf 'R"OCBFX('; cat "$glsl"; printf ')OCBFX"\n'; } > "$inc"; fi
+done
 # The scripting language: Lua 5.0.2 as a static library, and its Lua 4 compatibility script compiled into the host.
 LUA=../third_party/lua-5.0.2
 CF="$CF -I$LUA/include -I$LUA/src"

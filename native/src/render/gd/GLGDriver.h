@@ -35,6 +35,7 @@ public:
     // A late delete through a dead context crashed at exit on NVIDIA.
     void DetachContext() override;
     const char* ApiName() const override { return "OpenGL"; }
+    IViewEffects* ViewEffects() override;
     // The facts of the current context (call with it current).
     static RendererFacts ContextFacts();
     RendererFacts Facts() const override { return ContextFacts(); }

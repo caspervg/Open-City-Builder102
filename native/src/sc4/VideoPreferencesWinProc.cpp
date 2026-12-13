@@ -138,6 +138,15 @@ bool cSC4VideoPreferencesWinProc::ShowDialog() {
     for (std::uint32_t id : {0x2ab6c376u, 0x2ab6c377u}) if (cIGZWin* w = window->GetChildWindowFromIDRecursive(id)) w->SetFlag(kWinFlagVisible, false);
     SetDisplayControls();
     if (cIGZWin* w = window->GetChildWindowFromIDRecursive(kRendererOpenGLId)) w->SetNotificationTarget(window);
+    effects_ = -1;
+    if (g_services.viewEffects && g_services.applyViewEffects && window->GetChildWindowFromIDRecursive(kEffectIds[3])) {
+        effects_ = g_services.viewEffects();
+        for (int i = 0; i < 4; ++i) {
+            SetOn(window, kEffectIds[i], (effects_ >> i) & 1);
+            if (cIGZWin* w = window->GetChildWindowFromIDRecursive(kEffectIds[i])) w->SetNotificationTarget(window);
+        }
+        if (std::getenv("SC4_DEBUG")) std::printf("graphic options: effects %d\n", effects_);
+    }
     if (cIGZWin* notice = window->GetChildWindowFromIDRecursive(kNoticePage)) notice->SetFlag(kWinFlagVisible, false);
     if (cIGZWin* options = window->GetChildWindowFromIDRecursive(kOptionsPage)) options->SetFlag(kWinFlagVisible, true);
     return true;
@@ -245,6 +254,13 @@ void cSC4VideoPreferencesWinProc::Finish() {
     if (cIGZWin* window = dialog_ ? dialog_->AsIGZWin() : nullptr; window && renderer_) {
         const int chosen = IsOn(window, kRendererOpenGLId) ? 1 : IsOn(window, 0x6a57da57) ? 2 : 0;
         if (chosen && chosen != renderer_) g_services.applyRenderer(chosen);
+    }
+    // the effects, at once (they change no preference of the original)
+    if (cIGZWin* window = dialog_ ? dialog_->AsIGZWin() : nullptr; window && effects_ >= 0) {
+        int bits = 0;
+        for (int i = 0; i < 4; ++i) if (IsOn(window, kEffectIds[i])) bits |= 1 << i;
+        if (bits != effects_) g_services.applyViewEffects(bits);
+        if (std::getenv("SC4_DEBUG")) std::printf("graphic options: effects %d accepted\n", bits);
     }
     if (g_services.savePreferences) g_services.savePreferences();
     if (p && g_services.applyVideo) g_services.applyVideo(p + kBlock);

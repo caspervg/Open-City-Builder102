@@ -55,6 +55,7 @@
 #include "sc4/ViewInputControlCityScroll.h"
 #include "app/NativeUi.h"
 #include "render/gd/HostGDriver.h"
+#include "render/gd/ViewEffects.h"
 #include "app/NativeBoot.h"
 #include "app/NativeCityView.h"
 #include "app/NativeModelMaker.h"
@@ -1046,6 +1047,22 @@ void RunGraphicOptionsDialog(std::function<std::uint8_t*()> preferences) {
             SaveDisplaySettings(settings);
         };
 #endif
+        // Effects (phase 21): the built-in visual effects, applied at once and kept in display.conf.
+        services.viewEffects = [] {
+            const gd::ViewEffectSettings e = gd::CurrentViewEffectSettings();
+            return (e.ambientOcclusion ? 1 : 0) | (e.sharpen ? 2 : 0) | (e.colorGrade ? 4 : 0) | (e.bloom ? 8 : 0);
+        };
+        services.applyViewEffects = [](int bits) {
+            gd::ViewEffectSettings e;
+            e.ambientOcclusion = bits & 1;
+            e.sharpen = bits & 2;
+            e.colorGrade = bits & 4;
+            e.bloom = bits & 8;
+            gd::SetViewEffectSettings(e);
+            DisplaySettings settings = LoadDisplaySettings();
+            settings.effects = gd::FormatViewEffects(e);
+            SaveDisplaySettings(settings);
+        };
         // Display (phase 15): the platform's modes; the choice is kept in display.conf for the next start.
         if (GetDisplayModeHost().apply) {
             static std::vector<FullscreenSize> sizes;

@@ -8,6 +8,7 @@ src/rz/TileSetup.cpp
 src/render/dx7/dx7_to_metal_bridge.cpp
 src/render/gd/GDriverBase.cpp
 src/render/gd/HostGDriver.cpp
+src/render/gd/ViewEffects.cpp
 src/render/GDIndexOps.cpp
 src/render/SimGL.cpp
 src/render/TexelOps.cpp

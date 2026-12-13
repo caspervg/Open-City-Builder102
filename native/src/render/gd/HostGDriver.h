@@ -10,6 +10,7 @@
 
 #include "render/gd/GDriverBase.h"
 #include "render/gd/IBackingStore.h"
+#include "render/gd/ViewEffects.h"
 
 namespace gd {
 
@@ -60,12 +61,19 @@ public:
             *static_cast<void**>(data) = BackingStore();
             return true;
         }
+        if (code == kViewEffectsExtension && data) {   // the built-in visual effects (phase 21)
+            IViewEffects* effects = ViewEffects();
+            *static_cast<IViewEffects**>(data) = effects;
+            return effects != nullptr;
+        }
         if (code == 0xe69bfe2a && data && colorBufferExtension_) {
             *static_cast<void**>(data) = colorBufferExtension_;
             return true;
         }
         return cGDriverBase::Punt(code, data);
     }
+    // The built-in visual effects' pass over the city view (ViewEffects.h); null: the driver has none.
+    virtual IViewEffects* ViewEffects() { return nullptr; }
     // The color-buffer extension object the host provides (it reads this driver's frame back); the driver does not own it.
     void SetColorBufferExtension(void* extension) { colorBufferExtension_ = extension; }
 

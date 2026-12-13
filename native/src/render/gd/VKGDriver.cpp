@@ -23,6 +23,10 @@ namespace {
 // gd.vert / gd.frag compiled to SPIR-V by the build (scripts/build_linux_game.sh: glslangValidator --vn)
 #include "vk_gd_vert.inc"
 #include "vk_gd_frag.inc"
+#include "vk_fx_vert.inc"
+#include "vk_fx_frag.inc"
+#include "vk_bloom_bright_frag.inc"
+#include "vk_bloom_blur_frag.inc"
 
 using vkapi::Functions;
 
@@ -750,11 +754,14 @@ struct cVKGDriver::Impl {
             DestroyImageNow(frameColor);
             DestroyImageNow(frameDepth);
             framebuffer = VK_NULL_HANDLE;
+            fx.DestroyTargets();
         }
         MakeImage(kColorFormat, pixelWidth, pixelHeight, 1,
                   VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT, frameColor);
         MakeImage(depthFormat, pixelWidth, pixelHeight, 1,
-                  VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_DEPTH_BIT, frameDepth);
+                  VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT |
+                      VK_IMAGE_USAGE_SAMPLED_BIT,   // the effects pass reads it
+                  VK_IMAGE_ASPECT_DEPTH_BIT, frameDepth);
         const VkImageView views[2] = {frameColor.view, frameDepth.view};
         auto fi = Make<VkFramebufferCreateInfo>(VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO);
         fi.renderPass = pass;
@@ -776,6 +783,7 @@ struct cVKGDriver::Impl {
         f.vkCmdClearColorImage(cb, frameColor.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1, &colorRange);
         f.vkCmdClearDepthStencilImage(cb, frameDepth.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &far, 1, &depthRange);
         ToAttachment(cb, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+        fx.stale = true;   // its source and framebuffer follow the frame target at its next use
     }
     // frame target: attachment layouts -> transfer layouts (`color`, `depth`; VK_IMAGE_LAYOUT_UNDEFINED leaves that one) and back
     void ToTransfer(VkCommandBuffer cb, VkImageLayout color, VkImageLayout depth) {
@@ -1024,13 +1032,398 @@ struct cVKGDriver::Impl {
     // The scissor (the game's viewport while SetViewport(x, y, w, h) holds, else the frame) in the frame target's top-down pixels.
     VkRect2D ScissorRect() const {
         if (!scissor) return {{0, 0}, {pixelWidth, pixelHeight}};
-        int x0 = PX(vx), y0 = PY(vy), x1 = PX(vx + vw), y1 = PY(vy + vh);   // bottom-left
+        return PixelRect(vx, vy, vw, vh);
+    }
+    // A logical rectangle (origin bottom-left, as SetViewport's) in the frame target's top-down pixels, kept inside it.
+    VkRect2D PixelRect(std::uint32_t rx, std::uint32_t ry, std::uint32_t rw, std::uint32_t rh) const {
+        int x0 = PX(rx), y0 = PY(ry), x1 = PX(rx + rw), y1 = PY(ry + rh);   // bottom-left
         x0 = std::clamp(x0, 0, int(pixelWidth));
         x1 = std::clamp(x1, x0, int(pixelWidth));
         y0 = std::clamp(y0, 0, int(pixelHeight));
         y1 = std::clamp(y1, y0, int(pixelHeight));
         return {{x0, int(pixelHeight) - y1}, {std::uint32_t(x1 - x0), std::uint32_t(y1 - y0)}};
     }
+
+    // ---- the built-in visual effects' pass (ViewEffects.h): the view's rectangle copied to `source`, the frame's depth read in a
+    // read-only layout, one triangle drawn back into the frame's colour in a pass of its own ----
+    struct Effects final : IViewEffects {
+        Impl* m;
+        explicit Effects(Impl* impl) : m(impl) {}
+        VkRenderPass pass = VK_NULL_HANDLE;
+        VkDescriptorSetLayout setLayout = VK_NULL_HANDLE;
+        VkPipelineLayout layout = VK_NULL_HANDLE;
+        VkPipeline pipeline = VK_NULL_HANDLE;
+        VkShaderModule vertex = VK_NULL_HANDLE, fragment = VK_NULL_HANDLE;
+        VkSampler sampler = VK_NULL_HANDLE;
+        VkDescriptorPool pool = VK_NULL_HANDLE;
+        VkDescriptorSet set = VK_NULL_HANDLE;
+        Image source;
+        VkFramebuffer framebuffer = VK_NULL_HANDLE;
+        bool stale = true, failed = false;
+        // bloom (bloom.glsl): a pass of its own over two quarter-size half-float targets, the bright pass and the blur pipelines
+        static constexpr VkFormat kBloomFormat = VK_FORMAT_R16G16B16A16_SFLOAT;
+        VkRenderPass bloomPass = VK_NULL_HANDLE;
+        VkDescriptorSetLayout bloomSetLayout = VK_NULL_HANDLE;
+        VkPipelineLayout bloomLayout = VK_NULL_HANDLE;
+        VkPipeline brightPipeline = VK_NULL_HANDLE, blurPipeline = VK_NULL_HANDLE;
+        VkShaderModule brightShader = VK_NULL_HANDLE, blurShader = VK_NULL_HANDLE;
+        VkSampler linear = VK_NULL_HANDLE;
+        VkDescriptorSet brightSet = VK_NULL_HANDLE, blurSet[2] = {};   // blurSet[i] reads bloom[i]
+        Image bloom[2];
+        VkFramebuffer bloomFramebuffer[2] = {};
+        std::uint32_t bloomWidth = 0, bloomHeight = 0;
+
+        bool Objects() {
+            if (pipeline) return true;
+            if (failed) return false;
+            failed = true;   // until everything below is made
+            auto& f = m->f;
+            const VkDevice d = m->device;
+            VkAttachmentDescription att{};
+            att.format = kColorFormat;
+            att.samples = VK_SAMPLE_COUNT_1_BIT;
+            att.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+            att.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+            att.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+            att.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+            att.initialLayout = att.finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+            const VkAttachmentReference ref{0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+            VkSubpassDescription sub{};
+            sub.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+            sub.colorAttachmentCount = 1;
+            sub.pColorAttachments = &ref;
+            VkSubpassDependency deps[2]{};
+            deps[0] = {VK_SUBPASS_EXTERNAL, 0, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT,
+                       VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_TRANSFER_WRITE_BIT,
+                       VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, 0};
+            deps[1] = {0, VK_SUBPASS_EXTERNAL, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                       VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+                       VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_TRANSFER_READ_BIT, 0};
+            auto rp = Make<VkRenderPassCreateInfo>(VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO);
+            rp.attachmentCount = 1;
+            rp.pAttachments = &att;
+            rp.subpassCount = 1;
+            rp.pSubpasses = &sub;
+            rp.dependencyCount = 2;
+            rp.pDependencies = deps;
+            if (!m->Check(f.vkCreateRenderPass(d, &rp, nullptr, &pass), "vkCreateRenderPass (effects)")) return false;
+            const VkDescriptorSetLayoutBinding bindings[3] = {
+                {0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
+                {1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
+                {2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}};
+            auto li = Make<VkDescriptorSetLayoutCreateInfo>(VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO);
+            li.bindingCount = 3;
+            li.pBindings = bindings;
+            if (!m->Check(f.vkCreateDescriptorSetLayout(d, &li, nullptr, &setLayout), "vkCreateDescriptorSetLayout (effects)")) return false;
+            li.bindingCount = 1;
+            if (!m->Check(f.vkCreateDescriptorSetLayout(d, &li, nullptr, &bloomSetLayout), "vkCreateDescriptorSetLayout (bloom)")) return false;
+            {   // the bloom targets' pass: written whole (nothing loaded), then read by the next pass's fragments
+                VkAttachmentDescription ba{};
+                ba.format = kBloomFormat;
+                ba.samples = VK_SAMPLE_COUNT_1_BIT;
+                ba.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+                ba.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+                ba.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+                ba.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+                ba.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+                ba.finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+                const VkAttachmentReference bref{0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+                VkSubpassDescription bsub{};
+                bsub.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+                bsub.colorAttachmentCount = 1;
+                bsub.pColorAttachments = &bref;
+                VkSubpassDependency bdeps[2]{};
+                bdeps[0] = {VK_SUBPASS_EXTERNAL, 0, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                            VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, 0, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, 0};
+                bdeps[1] = {0, VK_SUBPASS_EXTERNAL, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                            VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, 0};
+                auto brp = Make<VkRenderPassCreateInfo>(VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO);
+                brp.attachmentCount = 1;
+                brp.pAttachments = &ba;
+                brp.subpassCount = 1;
+                brp.pSubpasses = &bsub;
+                brp.dependencyCount = 2;
+                brp.pDependencies = bdeps;
+                if (!m->Check(f.vkCreateRenderPass(d, &brp, nullptr, &bloomPass), "vkCreateRenderPass (bloom)")) return false;
+                const VkPushConstantRange bpush{VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(BloomParams)};
+                auto bpl = Make<VkPipelineLayoutCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO);
+                bpl.setLayoutCount = 1;
+                bpl.pSetLayouts = &bloomSetLayout;
+                bpl.pushConstantRangeCount = 1;
+                bpl.pPushConstantRanges = &bpush;
+                if (!m->Check(f.vkCreatePipelineLayout(d, &bpl, nullptr, &bloomLayout), "vkCreatePipelineLayout (bloom)")) return false;
+            }
+            const VkPushConstantRange push{VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(ViewEffectParams)};
+            auto pl = Make<VkPipelineLayoutCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO);
+            pl.setLayoutCount = 1;
+            pl.pSetLayouts = &setLayout;
+            pl.pushConstantRangeCount = 1;
+            pl.pPushConstantRanges = &push;
+            if (!m->Check(f.vkCreatePipelineLayout(d, &pl, nullptr, &layout), "vkCreatePipelineLayout (effects)")) return false;
+            auto si = Make<VkShaderModuleCreateInfo>(VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO);
+            si.codeSize = sizeof kFxVert;
+            si.pCode = kFxVert;
+            if (!m->Check(f.vkCreateShaderModule(d, &si, nullptr, &vertex), "vkCreateShaderModule (effects)")) return false;
+            si.codeSize = sizeof kFxFrag;
+            si.pCode = kFxFrag;
+            if (!m->Check(f.vkCreateShaderModule(d, &si, nullptr, &fragment), "vkCreateShaderModule (effects)")) return false;
+            si.codeSize = sizeof kBloomBrightFrag;
+            si.pCode = kBloomBrightFrag;
+            if (!m->Check(f.vkCreateShaderModule(d, &si, nullptr, &brightShader), "vkCreateShaderModule (bloom)")) return false;
+            si.codeSize = sizeof kBloomBlurFrag;
+            si.pCode = kBloomBlurFrag;
+            if (!m->Check(f.vkCreateShaderModule(d, &si, nullptr, &blurShader), "vkCreateShaderModule (bloom)")) return false;
+            auto sa = Make<VkSamplerCreateInfo>(VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO);
+            sa.magFilter = sa.minFilter = VK_FILTER_NEAREST;
+            sa.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+            sa.addressModeU = sa.addressModeV = sa.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+            sa.maxLod = 0.25f;
+            if (!m->Check(f.vkCreateSampler(d, &sa, nullptr, &sampler), "vkCreateSampler (effects)")) return false;
+            sa.magFilter = sa.minFilter = VK_FILTER_LINEAR;
+            if (!m->Check(f.vkCreateSampler(d, &sa, nullptr, &linear), "vkCreateSampler (bloom)")) return false;
+            const VkDescriptorPoolSize size{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 6};
+            auto pi = Make<VkDescriptorPoolCreateInfo>(VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO);
+            pi.maxSets = 4;
+            pi.poolSizeCount = 1;
+            pi.pPoolSizes = &size;
+            if (!m->Check(f.vkCreateDescriptorPool(d, &pi, nullptr, &pool), "vkCreateDescriptorPool (effects)")) return false;
+            auto ai = Make<VkDescriptorSetAllocateInfo>(VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO);
+            ai.descriptorPool = pool;
+            ai.descriptorSetCount = 1;
+            ai.pSetLayouts = &setLayout;
+            if (!m->Check(f.vkAllocateDescriptorSets(d, &ai, &set), "vkAllocateDescriptorSets (effects)")) return false;
+            ai.pSetLayouts = &bloomSetLayout;
+            for (VkDescriptorSet* target : {&brightSet, &blurSet[0], &blurSet[1]})
+                if (!m->Check(f.vkAllocateDescriptorSets(d, &ai, target), "vkAllocateDescriptorSets (bloom)")) return false;
+            // the pipeline: one triangle, no vertex input, no depth, no blending; viewport and scissor set per pass
+            VkPipelineShaderStageCreateInfo stages[2]{};
+            stages[0] = Make<VkPipelineShaderStageCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO);
+            stages[1] = stages[0];
+            stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
+            stages[0].module = vertex;
+            stages[0].pName = "main";
+            stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+            stages[1].module = fragment;
+            stages[1].pName = "main";
+            auto vin = Make<VkPipelineVertexInputStateCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO);
+            auto ia = Make<VkPipelineInputAssemblyStateCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO);
+            ia.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+            auto vp = Make<VkPipelineViewportStateCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO);
+            vp.viewportCount = vp.scissorCount = 1;
+            auto rs = Make<VkPipelineRasterizationStateCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO);
+            rs.polygonMode = VK_POLYGON_MODE_FILL;
+            rs.cullMode = VK_CULL_MODE_NONE;
+            rs.lineWidth = 1.0f;
+            auto ms = Make<VkPipelineMultisampleStateCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO);
+            ms.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+            VkPipelineColorBlendAttachmentState blend{};
+            blend.colorWriteMask = 0xf;
+            auto cbs = Make<VkPipelineColorBlendStateCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO);
+            cbs.attachmentCount = 1;
+            cbs.pAttachments = &blend;
+            const VkDynamicState dynamics[2] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+            auto dyn = Make<VkPipelineDynamicStateCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO);
+            dyn.dynamicStateCount = 2;
+            dyn.pDynamicStates = dynamics;
+            auto gp = Make<VkGraphicsPipelineCreateInfo>(VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO);
+            gp.stageCount = 2;
+            gp.pStages = stages;
+            gp.pVertexInputState = &vin;
+            gp.pInputAssemblyState = &ia;
+            gp.pViewportState = &vp;
+            gp.pRasterizationState = &rs;
+            gp.pMultisampleState = &ms;
+            gp.pColorBlendState = &cbs;
+            gp.pDynamicState = &dyn;
+            const auto make = [&](VkShaderModule fs, VkPipelineLayout pl, VkRenderPass rp, VkPipeline& out) {
+                stages[1].module = fs;
+                gp.layout = pl;
+                gp.renderPass = rp;
+                return m->Check(f.vkCreateGraphicsPipelines(d, m->pipelineCache, 1, &gp, nullptr, &out), "vkCreateGraphicsPipelines (effects)");
+            };
+            if (!make(brightShader, bloomLayout, bloomPass, brightPipeline) || !make(blurShader, bloomLayout, bloomPass, blurPipeline) ||
+                !make(fragment, layout, pass, pipeline))
+                return false;
+            failed = false;
+            return true;
+        }
+        // The source copy and the framebuffer at the frame target's size (after it was made again); the descriptor set points at
+        // them and at the frame's depth.
+        bool Targets() {
+            if (!stale) return true;
+            auto& f = m->f;
+            DestroyTargets();
+            if (!m->MakeImage(kColorFormat, m->pixelWidth, m->pixelHeight, 1, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+                              VK_IMAGE_ASPECT_COLOR_BIT, source))
+                return false;
+            auto fi = Make<VkFramebufferCreateInfo>(VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO);
+            fi.renderPass = pass;
+            fi.attachmentCount = 1;
+            fi.pAttachments = &m->frameColor.view;
+            fi.width = m->pixelWidth;
+            fi.height = m->pixelHeight;
+            fi.layers = 1;
+            if (!m->Check(f.vkCreateFramebuffer(m->device, &fi, nullptr, &framebuffer), "vkCreateFramebuffer (effects)")) return false;
+            bloomWidth = BloomSize(m->pixelWidth);
+            bloomHeight = BloomSize(m->pixelHeight);
+            for (int i = 0; i < 2; ++i) {
+                if (!m->MakeImage(kBloomFormat, bloomWidth, bloomHeight, 1, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
+                                  VK_IMAGE_ASPECT_COLOR_BIT, bloom[i]))
+                    return false;
+                auto bfi = Make<VkFramebufferCreateInfo>(VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO);
+                bfi.renderPass = bloomPass;
+                bfi.attachmentCount = 1;
+                bfi.pAttachments = &bloom[i].view;
+                bfi.width = bloomWidth;
+                bfi.height = bloomHeight;
+                bfi.layers = 1;
+                if (!m->Check(f.vkCreateFramebuffer(m->device, &bfi, nullptr, &bloomFramebuffer[i]), "vkCreateFramebuffer (bloom)")) return false;
+            }
+            const VkDescriptorImageInfo images[6] = {{sampler, source.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+                                                     {sampler, m->frameDepth.view, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL},
+                                                     {linear, bloom[0].view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+                                                     {linear, source.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+                                                     {linear, bloom[0].view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+                                                     {linear, bloom[1].view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}};
+            const VkDescriptorSet targets[6] = {set, set, set, brightSet, blurSet[0], blurSet[1]};
+            const std::uint32_t bindingOf[6] = {0, 1, 2, 0, 0, 0};
+            VkWriteDescriptorSet writes[6]{};
+            for (std::uint32_t i = 0; i < 6; ++i) {
+                writes[i] = Make<VkWriteDescriptorSet>(VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET);
+                writes[i].dstSet = targets[i];
+                writes[i].dstBinding = bindingOf[i];
+                writes[i].descriptorCount = 1;
+                writes[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+                writes[i].pImageInfo = &images[i];
+            }
+            f.vkUpdateDescriptorSets(m->device, 6, writes, 0, nullptr);
+            VkCommandBuffer cb = m->DrawCmd();
+            m->EndPass();
+            for (VkImage image : {source.image, bloom[0].image, bloom[1].image})   // readable from the start (bloom off: never written)
+                m->Barrier(cb, image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                           VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, 0, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
+            stale = false;
+            return true;
+        }
+        void DestroyTargets() {
+            if (framebuffer) m->f.vkDestroyFramebuffer(m->device, framebuffer, nullptr);
+            framebuffer = VK_NULL_HANDLE;
+            if (source.image) m->DestroyImageNow(source);
+            for (int i = 0; i < 2; ++i) {
+                if (bloomFramebuffer[i]) m->f.vkDestroyFramebuffer(m->device, bloomFramebuffer[i], nullptr);
+                bloomFramebuffer[i] = VK_NULL_HANDLE;
+                if (bloom[i].image) m->DestroyImageNow(bloom[i]);
+            }
+            stale = true;
+        }
+        void Destroy() {
+            DestroyTargets();
+            auto& f = m->f;
+            const VkDevice d = m->device;
+            if (pipeline) f.vkDestroyPipeline(d, pipeline, nullptr);
+            if (brightPipeline) f.vkDestroyPipeline(d, brightPipeline, nullptr);
+            if (blurPipeline) f.vkDestroyPipeline(d, blurPipeline, nullptr);
+            if (brightShader) f.vkDestroyShaderModule(d, brightShader, nullptr);
+            if (blurShader) f.vkDestroyShaderModule(d, blurShader, nullptr);
+            if (linear) f.vkDestroySampler(d, linear, nullptr);
+            if (bloomLayout) f.vkDestroyPipelineLayout(d, bloomLayout, nullptr);
+            if (bloomSetLayout) f.vkDestroyDescriptorSetLayout(d, bloomSetLayout, nullptr);
+            if (bloomPass) f.vkDestroyRenderPass(d, bloomPass, nullptr);
+            brightPipeline = blurPipeline = VK_NULL_HANDLE;
+            brightShader = blurShader = VK_NULL_HANDLE;
+            linear = VK_NULL_HANDLE;
+            bloomLayout = VK_NULL_HANDLE;
+            bloomSetLayout = VK_NULL_HANDLE;
+            bloomPass = VK_NULL_HANDLE;
+            if (pool) f.vkDestroyDescriptorPool(d, pool, nullptr);
+            if (sampler) f.vkDestroySampler(d, sampler, nullptr);
+            if (vertex) f.vkDestroyShaderModule(d, vertex, nullptr);
+            if (fragment) f.vkDestroyShaderModule(d, fragment, nullptr);
+            if (layout) f.vkDestroyPipelineLayout(d, layout, nullptr);
+            if (setLayout) f.vkDestroyDescriptorSetLayout(d, setLayout, nullptr);
+            if (pass) f.vkDestroyRenderPass(d, pass, nullptr);
+            pipeline = VK_NULL_HANDLE;
+            pool = VK_NULL_HANDLE;
+            sampler = VK_NULL_HANDLE;
+            vertex = fragment = VK_NULL_HANDLE;
+            layout = VK_NULL_HANDLE;
+            setLayout = VK_NULL_HANDLE;
+            pass = VK_NULL_HANDLE;
+        }
+        void ApplyToView(int x, int y, int width, int height, const float* projection) override {
+            if (m->gone || width <= 0 || height <= 0 || !m->framebuffer) return;
+            if (!Objects() || !Targets()) return;
+            const VkRect2D rect = m->PixelRect(std::uint32_t(std::max(0, x)), std::uint32_t(std::max(0, y)), std::uint32_t(width), std::uint32_t(height));
+            if (rect.extent.width == 0 || rect.extent.height == 0) return;
+            auto& f = m->f;
+            VkCommandBuffer cb = m->DrawCmd();
+            m->EndPass();
+            // the view's rectangle -> the source
+            m->ToTransfer(cb, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_UNDEFINED);
+            m->Barrier(cb, source.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                       VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT);
+            VkImageCopy region{};
+            region.srcSubresource = region.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+            region.srcOffset = region.dstOffset = {rect.offset.x, rect.offset.y, 0};
+            region.extent = {rect.extent.width, rect.extent.height, 1};
+            f.vkCmdCopyImage(cb, m->frameColor.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, source.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+            m->ToAttachment(cb, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_UNDEFINED);
+            m->Barrier(cb, source.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                       VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
+            // the frame's depth, read
+            m->Barrier(cb, m->frameDepth.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+                       VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL,
+                       VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT, VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+                       VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
+            const ViewEffectSettings settings = CurrentViewEffectSettings();
+            if (settings.bloom) {   // the frame's bright parts, a quarter of its size, blurred across and down
+                const VkViewport quarter{0.0f, 0.0f, float(bloomWidth), float(bloomHeight), 0.0f, 1.0f};
+                const VkRect2D all{{0, 0}, {bloomWidth, bloomHeight}};
+                const auto run = [&](VkPipeline pipe, VkDescriptorSet from, int to, std::uint32_t fw, std::uint32_t fh, float dx, float dy) {
+                    auto bb = Make<VkRenderPassBeginInfo>(VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO);
+                    bb.renderPass = bloomPass;
+                    bb.framebuffer = bloomFramebuffer[to];
+                    bb.renderArea = all;
+                    f.vkCmdBeginRenderPass(cb, &bb, VK_SUBPASS_CONTENTS_INLINE);
+                    f.vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe);
+                    f.vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, bloomLayout, 0, 1, &from, 0, nullptr);
+                    f.vkCmdSetViewport(cb, 0, 1, &quarter);
+                    f.vkCmdSetScissor(cb, 0, 1, &all);
+                    const BloomParams b = MakeBloomParams(fw, fh, bloomWidth, bloomHeight, dx, dy);
+                    f.vkCmdPushConstants(cb, bloomLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof b, &b);
+                    f.vkCmdDraw(cb, 3, 1, 0, 0);
+                    f.vkCmdEndRenderPass(cb);
+                };
+                run(brightPipeline, brightSet, 0, m->pixelWidth, m->pixelHeight, 0, 0);
+                run(blurPipeline, blurSet[0], 1, bloomWidth, bloomHeight, 1, 0);
+                run(blurPipeline, blurSet[1], 0, bloomWidth, bloomHeight, 0, 1);
+            }
+            auto rb = Make<VkRenderPassBeginInfo>(VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO);
+            rb.renderPass = pass;
+            rb.framebuffer = framebuffer;
+            rb.renderArea = {{0, 0}, {m->pixelWidth, m->pixelHeight}};
+            f.vkCmdBeginRenderPass(cb, &rb, VK_SUBPASS_CONTENTS_INLINE);
+            f.vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+            f.vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &set, 0, nullptr);
+            const VkViewport whole{0.0f, 0.0f, float(m->pixelWidth), float(m->pixelHeight), 0.0f, 1.0f};
+            f.vkCmdSetViewport(cb, 0, 1, &whole);
+            f.vkCmdSetScissor(cb, 0, 1, &rect);
+            const ViewEffectParams p = MakeViewEffectParams(settings, m->pixelWidth, m->pixelHeight, projection,
+                                                            float(m->pixelWidth) / float(m->width));
+            f.vkCmdPushConstants(cb, layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof p, &p);
+            f.vkCmdDraw(cb, 3, 1, 0, 0);
+            f.vkCmdEndRenderPass(cb);
+            m->Barrier(cb, m->frameDepth.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL,
+                       VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0,
+                       VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
+                       VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT);
+            // the game's draws after this set their own state again: the main pass's viewport, and nothing counted as bound
+            m->bound = Bound{};
+            const VkViewport main{0.0f, float(m->pixelHeight), float(m->pixelWidth), -float(m->pixelHeight), 0.0f, 1.0f};
+            f.vkCmdSetViewport(cb, 0, 1, &main);
+            ++m->draws;
+        }
+    } fx{this};
 
     // ---- set-up ----
     bool CreateInstance(const VulkanHost& host, std::string& why) {
@@ -1390,6 +1783,7 @@ struct cVKGDriver::Impl {
         if (framebuffer) f.vkDestroyFramebuffer(device, framebuffer, nullptr);
         DestroyImageNow(frameColor);
         DestroyImageNow(frameDepth);
+        fx.Destroy();
         for (auto& kv : pipelines) f.vkDestroyPipeline(device, kv.second, nullptr);
         pipelines.clear();
         for (auto& kv : samplers) f.vkDestroySampler(device, kv.second, nullptr);
@@ -1483,6 +1877,7 @@ RendererFacts cVKGDriver::Facts() const {
 
 std::uint32_t cVKGDriver::ValidationErrors() const { return impl_->validationErrors.load(); }
 IBackingStore* cVKGDriver::BackingStore() { return &impl_->store; }
+IViewEffects* cVKGDriver::ViewEffects() { return &impl_->fx; }
 std::uint32_t cVKGDriver::PixelWidth() const { return impl_->pixelWidth; }
 std::uint32_t cVKGDriver::PixelHeight() const { return impl_->pixelHeight; }
 std::uint32_t cVKGDriver::DrawCalls() const { return impl_->draws; }

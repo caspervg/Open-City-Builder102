@@ -4148,6 +4148,8 @@ int main(int argc, char** argv) {
         }
     }
 #endif
+    // the built-in visual effects the player chose (Graphic Options > Effects), at an interactive start or with the saved settings
+    if (interactive || std::getenv("SC4_SAVEDDISPLAY")) gd::SetViewEffectSettings(gd::ParseViewEffects(native::LoadDisplaySettings().effects));
     SDL_GLContext context = nullptr;
     gUsingGL = !vulkanDriver;
     if (vulkanDriver) {

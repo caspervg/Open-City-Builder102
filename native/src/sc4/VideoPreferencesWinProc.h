@@ -16,6 +16,8 @@
 // Borderless fullscreen or Fullscreen with the display's sizes in a combo, switched at once on Accept, kept by the host.
 // Port addition (phase 20): the Renderer group's Hardware row is Vulkan and an OpenGL row joins it; both are the hardware
 // renderer (+0xf13 = 1), the host keeps which one for the next start.
+// Port addition (phase 21): an Effects group under them (the page grows by its height): the built-in visual effects as check boxes,
+// applied at once on Accept and kept by the host.
 #pragma once
 #include "platform/Hook.h"
 #include <cstdint>
@@ -49,6 +51,10 @@ struct VideoPreferencesServices {
     // running when none was saved); `applyRenderer` keeps a new one for the next start. Unset: the original two rows.
     platform::Hook<"VideoPreferencesServices::renderer", int()> renderer;
     platform::Hook<"VideoPreferencesServices::applyRenderer", void(int choice)> applyRenderer;
+    // The Effects group (a port addition, phase 21): the built-in visual effects on now (bits 1 ambient occlusion, 2 sharpening,
+    // 4 color grading, 8 bloom) and the change, applied at once on Accept and kept. Unset: the group is not there.
+    platform::Hook<"VideoPreferencesServices::viewEffects", int()> viewEffects;
+    platform::Hook<"VideoPreferencesServices::applyViewEffects", void(int bits)> applyViewEffects;
 };
 // The Display group's controls (port ids in the Graphic Options script, laid out by the host's script patch).
 constexpr std::uint32_t kDisplayHeadingId = 0x4f43b500;
@@ -57,6 +63,10 @@ constexpr std::uint32_t kDisplayLabelIds[3] = {0x4f43b504, 0x4f43b505, 0x4f43b50
 constexpr std::uint32_t kDisplaySizeComboId = 0x4f43b507;
 // The Renderer group's OpenGL row (its radio button and caption) and the Hardware row's caption, re-captioned Vulkan.
 constexpr std::uint32_t kRendererOpenGLId = 0x4f43b508, kRendererOpenGLLabelId = 0x4f43b509, kRendererVulkanLabelId = 0x4f43b50a;
+// The Effects group: its heading and the four check boxes with their captions (ambient occlusion, sharpening, color grading, bloom).
+constexpr std::uint32_t kEffectsHeadingId = 0x4f43b510;
+constexpr std::uint32_t kEffectIds[4] = {0x4f43b511, 0x4f43b512, 0x4f43b513, 0x4f43b514};
+constexpr std::uint32_t kEffectLabelIds[4] = {0x4f43b515, 0x4f43b516, 0x4f43b517, 0x4f43b518};
 VideoPreferencesServices& GetVideoPreferencesServices();
 
 class cSC4VideoPreferencesWinProc final : public gz::cIGZWinProc {
@@ -86,6 +96,7 @@ private:
     bool restartNeeded_ = false;
     int displayMode_ = -1, displaySize_ = -1;                    // as the dialog opened (-1: no Display group)
     int renderer_ = 0;                                           // the hardware choice shown as the dialog opened (0: no OpenGL row)
+    int effects_ = -1;                                           // the effects on as the dialog opened (-1: no Effects group)
 };
 
 }  // namespace sc4
