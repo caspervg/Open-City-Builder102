@@ -65,10 +65,13 @@ struct FullscreenSize {
     float refresh = 0;   // Hz; 0 = unknown
     bool operator==(const FullscreenSize&) const = default;
 };
+// Graphic Options > Renderer: the graphics driver of the next start. Automatic = Vulkan where it runs the game, else OpenGL.
+enum class RendererChoice { Automatic = 0, OpenGL = 1, Vulkan = 2 };
 struct DisplaySettings {
     int gameHeight = 0;                       // game-height= (0 = none chosen)
     DisplayMode mode = DisplayMode::Windowed;   // display-mode= windowed | borderless | fullscreen
     FullscreenSize size;                      // fullscreen-size= WxH@HZ (Fullscreen only; 0x0 = none chosen)
+    RendererChoice renderer = RendererChoice::Automatic;   // renderer= opengl | vulkan (none: automatic)
 };
 DisplaySettings LoadDisplaySettings();
 void SaveDisplaySettings(const DisplaySettings& settings);

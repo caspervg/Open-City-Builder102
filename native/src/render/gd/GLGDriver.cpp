@@ -21,10 +21,6 @@
 
 namespace gd {
 
-namespace { bool g_softwareRendering = false; }
-void cGLGDriver::SetSoftwareRendering(bool on) { g_softwareRendering = on; }
-bool cGLGDriver::SoftwareRendering() { return g_softwareRendering; }
-
 namespace {
 
 // DX7Emulator.metal's gd_vs / gd_fs in GLSL. The state block is dx7::MetalRenderState (std140 lays it out byte for byte:
@@ -721,8 +717,6 @@ IBackingStore* cGLGDriver::BackingStore() { return &impl_->store; }
 
 std::uint32_t cGLGDriver::DrawCalls() const { return impl_->draws; }
 void cGLGDriver::DetachContext() { impl_->contextGone = true; }
-namespace { std::uint32_t g_onlyTexture = 0; }
-void cGLGDriver::SetDebugOnlyTexture(std::uint32_t id) { g_onlyTexture = id; }
 std::uint32_t cGLGDriver::PipelineCount() const { return static_cast<std::uint32_t>(impl_->programs.size()); }
 
 // ---- state ----
@@ -1043,7 +1037,7 @@ void cGLGDriver::Encode(unsigned primitive, const std::uint8_t* vertices, int ve
         s.lastInfo = &s.programInfo[s.lastProgram];
         s.lastKey = key;
     }
-    if (g_onlyTexture && (!key.on[0] || s.cfg[0].texture != g_onlyTexture)) return;   // debug: draws of one texture only
+    if (const std::uint32_t only = DebugOnlyTexture(); only && (!key.on[0] || s.cfg[0].texture != only)) return;   // debug: draws of one texture only
     const GLuint program = s.lastProgram;
     s.SyncState(mirror_, program);
     Impl::Shadow& h = s.shadow;
@@ -1119,16 +1113,48 @@ void cGLGDriver::Encode(unsigned primitive, const std::uint8_t* vertices, int ve
 }
 
 // ---- presentation ----
-void cGLGDriver::Present(int x, int y, int width, int height) {
+void cGLGDriver::PresentFrame(int x, int y, int width, int height, int, int windowHeight) {
     Impl& s = *impl_;
-    s.Dirty();   // the window's frame code clears the default framebuffer around this
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, s.frameFbo);
+    s.Dirty();
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
     glDisable(GL_SCISSOR_TEST);
+    glClearColor(0, 0, 0, 1);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, s.frameFbo);
+    const int gy = windowHeight - (y + height);   // top-left rectangle -> GL's bottom-left rows
     const bool exact = width == int(s.pixelWidth) && height == int(s.pixelHeight);
-    glBlitFramebuffer(0, 0, GLint(s.pixelWidth), GLint(s.pixelHeight), x, y, x + width, y + height, GL_COLOR_BUFFER_BIT,
+    glBlitFramebuffer(0, 0, GLint(s.pixelWidth), GLint(s.pixelHeight), x, gy, x + width, gy + height, GL_COLOR_BUFFER_BIT,
                       exact ? GL_NEAREST : GL_LINEAR);
+    // The frame's alpha is whatever the original's blending left there (mostly 0: it never cared), and the blit carries it into the
+    // window. macOS composites the window with that alpha, so the frame showed as black there: the window is made opaque again.
+    glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_TRUE);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     glBindFramebuffer(GL_FRAMEBUFFER, s.frameFbo);
+}
+
+RendererFacts cGLGDriver::ContextFacts() {
+    const auto text = [](GLenum name) { const GLubyte* t = glGetString(name); return std::string(t ? reinterpret_cast<const char*>(t) : ""); };
+    RendererFacts f;
+    f.api = "OpenGL";
+    f.apiVersion = text(GL_VERSION);
+    f.vendor = text(GL_VENDOR);
+    f.driverVersion = text(GL_VERSION);
+    f.card = text(GL_RENDERER);
+    GLint units = 0;
+    glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &units);
+    f.textureStages = units;
+    f.dxt = epoxy_has_gl_extension("GL_EXT_texture_compression_s3tc");
+    if (epoxy_has_gl_extension("GL_NVX_gpu_memory_info")) {
+        GLint kilobytes = 0;
+        glGetIntegerv(0x9047 /* GL_GPU_MEMORY_INFO_DEDICATED_VIDMEM_NVX */, &kilobytes);
+        f.videoMemoryMB = float(kilobytes / 1024);
+    } else if (epoxy_has_gl_extension("GL_ATI_meminfo")) {
+        GLint free[4] = {};
+        glGetIntegerv(0x87FC /* GL_TEXTURE_FREE_MEMORY_ATI */, free);
+        f.videoMemoryMB = float(free[0] / 1024);
+    }
+    return f;
 }
 
 bool cGLGDriver::ReadBack(std::vector<std::uint8_t>& bgra, std::uint32_t& width, std::uint32_t& height) {

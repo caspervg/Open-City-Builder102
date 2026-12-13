@@ -7,6 +7,7 @@ src/gz/Buffer.cpp
 src/rz/TileSetup.cpp
 src/render/dx7/dx7_to_metal_bridge.cpp
 src/render/gd/GDriverBase.cpp
+src/render/gd/HostGDriver.cpp
 src/render/GDIndexOps.cpp
 src/render/SimGL.cpp
 src/render/TexelOps.cpp
@@ -887,6 +888,8 @@ src/sc4/AudioPreferencesWinProc.cpp
 src/sc4/VideoPreferencesWinProc.cpp
 src/app/NativeCityClassHosts.cpp
 src/render/gd/GLGDriver.cpp
+src/render/gd/VKGDriver.cpp
+src/render/vk/VkApi.cpp
 src/app/linux/GameAudioSDL.cpp
 src/app/linux/StubClock.cpp
 src/app/linux/game_main_linux.cpp

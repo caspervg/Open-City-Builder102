@@ -523,13 +523,41 @@ bool PatchGraphicOptionsScript(std::uint32_t group, std::string& text) {
     while (combo.find(" listelement=") != std::string::npos) combo = DropKey(combo, "listelement");
     combo = SetKey(SetKey(SetKey(combo, "id", Hex(sc4::kDisplaySizeComboId)), "area", Area(293, 230, 457, 250)), "initselection", "-1");
     lines.insert(lines.begin() + std::max(button16, button32) + 1, {fullscreenLabel, fullscreenButton, combo});
+#if !defined(OCB_NO_VULKAN)
+    // The Renderer group (phase 20): Hardware becomes Vulkan, an OpenGL row is copied from it, Software moves one row down.
+    const int hardwareLabel = FindLine(lines, "captionres={0a554ae8,ca7e17d6}"), softwareLabel = FindLine(lines, "captionres={0a554ae8,ca7e17d5}"),
+              hardwareButton = FindLine(lines, "id=0x6a57da57"), softwareButton = FindLine(lines, "id=0x6a57da58");
+    int hl = 0, ht = 0, hr = 0, hb = 0, bl = 0, bt = 0, br = 0, bb = 0;
+    const auto areaOf = [&](int at, int& l, int& t, int& r, int& b) {
+        const std::string& line = lines[std::size_t(at)];
+        const auto a = line.find(" area=(");
+        return a != std::string::npos && std::sscanf(line.c_str() + a, " area=(%d,%d,%d,%d)", &l, &t, &r, &b) == 4;
+    };
+    if (hardwareLabel >= 0 && softwareLabel >= 0 && hardwareButton >= 0 && softwareButton >= 0 && areaOf(hardwareLabel, hl, ht, hr, hb) &&
+        areaOf(hardwareButton, bl, bt, br, bb)) {
+        const int row = 20;   // the rows' pitch (Hardware 275 -> Software 295 in the shipped script)
+        const std::string label = lines[std::size_t(hardwareLabel)], button = lines[std::size_t(hardwareButton)];
+        lines[std::size_t(hardwareLabel)] = caption(label, sc4::kRendererVulkanLabelId, "Vulkan");
+        lines[std::size_t(softwareLabel)] = SetKey(lines[std::size_t(softwareLabel)], "area", Area(hl, ht + 2 * row, hr, hb + 2 * row));
+        lines[std::size_t(softwareButton)] = SetKey(lines[std::size_t(softwareButton)], "area", Area(bl, bt + 2 * row, br, bb + 2 * row));
+        const std::string openglLabel = SetKey(caption(label, sc4::kRendererOpenGLLabelId, "OpenGL"), "area", Area(hl, ht + row, hr, hb + row));
+        const std::string openglButton = SetKey(SetKey(button, "id", Hex(sc4::kRendererOpenGLId)), "area", Area(bl, bt + row, br, bb + row));
+        lines.insert(lines.begin() + std::max(hardwareButton, softwareButton) + 1, {openglLabel, openglButton});
+    }
+#endif
     text = Join(lines);
     return true;
 }
 
 bool ScriptSource(std::uint32_t type, std::uint32_t group, std::uint32_t instance, bool found, std::string& text) {
     if (type != 0) return false;
-    if (instance == kGraphicOptionsScript && found) return PatchGraphicOptionsScript(group, text);
+    if (instance == kGraphicOptionsScript && found) {
+        const bool patched = PatchGraphicOptionsScript(group, text);
+        if (const char* dump = std::getenv("SC4_GFXDUMP")) {   // dev: the patched Graphic Options script, to read its layout
+            if (FILE* f = std::fopen(dump, "wb")) { std::fwrite(text.data(), 1, text.size(), f); std::fclose(f); }
+        }
+        return patched;
+    }
     if (instance == kNewRegionScript && found && BuiltinModOn("hugecities")) return PatchNewRegionScript(text);
     if ((instance == kSignpostEmptyScript || instance == kSignpostCityScript) && found && BuiltinModOn("hugecities"))
         return PatchSignpostScript(group, text);

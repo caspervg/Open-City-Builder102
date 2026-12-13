@@ -14,6 +14,8 @@
 // the application's automatic choice (GetAutoVideoPreferences). Cancel leaves the preferences alone.
 // Port addition: a Display group where the hidden Color Quality buttons were (the renderer is always 32-bit): Windowed,
 // Borderless fullscreen or Fullscreen with the display's sizes in a combo, switched at once on Accept, kept by the host.
+// Port addition (phase 20): the Renderer group's Hardware row is Vulkan and an OpenGL row joins it; both are the hardware
+// renderer (+0xf13 = 1), the host keeps which one for the next start.
 #pragma once
 #include "platform/Hook.h"
 #include <cstdint>
@@ -42,12 +44,19 @@ struct VideoPreferencesServices {
     platform::Hook<"VideoPreferencesServices::fullscreenSize", bool(int index, std::string& caption)> fullscreenSize;
     platform::Hook<"VideoPreferencesServices::displayMode", int(int& sizeIndex)> displayMode;
     platform::Hook<"VideoPreferencesServices::applyDisplay", void(int mode, int sizeIndex)> applyDisplay;
+    // The Renderer group's hardware choices (a port addition, phase 20): the original Hardware row is Vulkan, a row copied from
+    // it is OpenGL, Software stays. `renderer` answers the choice to show (1 OpenGL, 2 Vulkan: the saved one, or the renderer
+    // running when none was saved); `applyRenderer` keeps a new one for the next start. Unset: the original two rows.
+    platform::Hook<"VideoPreferencesServices::renderer", int()> renderer;
+    platform::Hook<"VideoPreferencesServices::applyRenderer", void(int choice)> applyRenderer;
 };
 // The Display group's controls (port ids in the Graphic Options script, laid out by the host's script patch).
 constexpr std::uint32_t kDisplayHeadingId = 0x4f43b500;
 constexpr std::uint32_t kDisplayModeIds[3] = {0x4f43b501, 0x4f43b502, 0x4f43b503};     // the radio buttons
 constexpr std::uint32_t kDisplayLabelIds[3] = {0x4f43b504, 0x4f43b505, 0x4f43b506};    // their captions
 constexpr std::uint32_t kDisplaySizeComboId = 0x4f43b507;
+// The Renderer group's OpenGL row (its radio button and caption) and the Hardware row's caption, re-captioned Vulkan.
+constexpr std::uint32_t kRendererOpenGLId = 0x4f43b508, kRendererOpenGLLabelId = 0x4f43b509, kRendererVulkanLabelId = 0x4f43b50a;
 VideoPreferencesServices& GetVideoPreferencesServices();
 
 class cSC4VideoPreferencesWinProc final : public gz::cIGZWinProc {
@@ -69,12 +78,14 @@ private:
     void Finish();
     void SetDisplayControls();                                   // the Display group from the host (ShowDialog)
     void SelectDisplayMode(int mode);                            // its radio buttons (a size picked in the list: Fullscreen)
+    bool RendererOffered() const;                                // the OpenGL row is there and the host answers the choice
 
     std::uint32_t refCount_ = 0;
     gz::cIGZWinGen* dialog_ = nullptr;
     std::uint8_t opened_[0x20] = {};                             // the block as the dialog found it (the restart test)
     bool restartNeeded_ = false;
     int displayMode_ = -1, displaySize_ = -1;                    // as the dialog opened (-1: no Display group)
+    int renderer_ = 0;                                           // the hardware choice shown as the dialog opened (0: no OpenGL row)
 };
 
 }  // namespace sc4

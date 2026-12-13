@@ -41,3 +41,8 @@ RUN wget -qO /opt/appimagetool https://github.com/AppImage/appimagetool/releases
 ENV PKG_CONFIG_PATH=/opt/deps/lib/pkgconfig:/opt/deps/lib/x86_64-linux-gnu/pkgconfig
 # appimagetool needs file(1)
 RUN apt-get update -q && apt-get install -y -q --no-install-recommends file && rm -rf /var/lib/apt/lists/*
+# The Vulkan driver (phase 20): the Khronos headers, pinned (the loader is opened at run time through SDL, never linked), and
+# glslang's glslangValidator for its shaders.
+RUN apt-get update -q && apt-get install -y -q --no-install-recommends glslang-tools git ca-certificates && rm -rf /var/lib/apt/lists/* \
+ && git clone -q --depth 1 --branch vulkan-sdk-1.4.363.0 https://github.com/KhronosGroup/Vulkan-Headers.git /src/vkh \
+ && mkdir -p /opt/deps/include && cp -r /src/vkh/include/vulkan /src/vkh/include/vk_video /opt/deps/include/ && rm -rf /src/vkh

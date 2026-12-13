@@ -1,0 +1,84 @@
+// cHostGDriver — what the port's window code asks of a graphics driver beyond cIGZGDriver: show the frame, read it back,
+// the backing store and color-buffer extensions the renderer asks for (Punt), counters, and the facts about the device the
+// configuration rules read (NativeConfigInfo). cGLGDriver (OpenGL 3.3) and cVKGDriver (Vulkan 1.1) answer it, so the game
+// above them and the window code beside them do not name either.
+#pragma once
+#include <cstdint>
+#include <cstdlib>
+#include <string>
+#include <vector>
+
+#include "render/gd/GDriverBase.h"
+#include "render/gd/IBackingStore.h"
+
+namespace gd {
+
+// Clear mask bits of the shipped driver (not GL's): colour 0x4000, depth 0x1000, stencil 0x2000.
+constexpr std::uint32_t kClearColor = 0x4000, kClearDepth = 0x1000, kClearStencil = 0x2000;
+
+// The graphics device as the configuration rules see it (the original asked its DirectX driver the same).
+struct RendererFacts {
+    std::string api;           // "OpenGL" / "Vulkan": the rules' SGL driver name
+    std::string apiVersion;    // the API version the driver runs on (its SGL driver version)
+    std::string vendor;        // the driver's vendor (driver name)
+    std::string driverVersion;
+    std::string card;          // the device's name
+    int textureStages = 0;     // the image units a fragment can sample (capped at the era's 8 by the reader)
+    bool dxt = false;          // S3TC / BC1-3 textures
+    float videoMemoryMB = 0;   // 0: not known here
+    bool valid = false;
+};
+// The driver in use publishes its facts once it is made; the configuration rules read them.
+void SetRendererFacts(const RendererFacts& facts);
+const RendererFacts& CurrentRendererFacts();
+
+class cHostGDriver : public cGDriverBase {
+public:
+    // Finishes the frame and shows it: the frame target scaled into the window's rectangle (`x`, `y` from the window's top-left,
+    // `w` x `h`, all in window pixels; `windowWidth` x `windowHeight` = the window's pixel size), black around it. The OpenGL
+    // driver draws into the default framebuffer and the caller swaps; the Vulkan driver presents to its swapchain itself.
+    virtual void PresentFrame(int x, int y, int w, int h, int windowWidth, int windowHeight) = 0;
+    // The frame target's pixels, top-left origin, B, G, R, A bytes.
+    virtual bool ReadBack(std::vector<std::uint8_t>& bgra, std::uint32_t& width, std::uint32_t& height) = 0;
+    virtual IBackingStore* BackingStore() = 0;
+    virtual std::uint32_t PixelWidth() const = 0;
+    virtual std::uint32_t PixelHeight() const = 0;
+    virtual std::uint32_t DrawCalls() const = 0;
+    virtual std::uint32_t PipelineCount() const = 0;
+    // The device is going away (the window closes, or the process exits with windows still alive): texture and target deletes
+    // after this only forget their objects.
+    virtual void DetachContext() = 0;
+    // "OpenGL" or "Vulkan", for the session log and the kits.
+    virtual const char* ApiName() const = 0;
+    // The device as the configuration rules see it.
+    virtual RendererFacts Facts() const = 0;
+
+    // The renderer's driver-extension query (cSC43DRender::StaticSetGDriver): 0x669565fe is the buffer-region extension, i.e. the
+    // backing store the static city view is kept in; 0xe69bfe2a the color-buffer extension (cSC43DRender's snapshots).
+    bool Punt(std::uint32_t code, void* data) override {
+        if (code == 0x669565fe && data && !std::getenv("SC4_NOBACKINGSTORE")) {   // SC4_NOBACKINGSTORE=1: A/B without it
+            *static_cast<void**>(data) = BackingStore();
+            return true;
+        }
+        if (code == 0xe69bfe2a && data && colorBufferExtension_) {
+            *static_cast<void**>(data) = colorBufferExtension_;
+            return true;
+        }
+        return cGDriverBase::Punt(code, data);
+    }
+    // The color-buffer extension object the host provides (it reads this driver's frame back); the driver does not own it.
+    void SetColorBufferExtension(void* extension) { colorBufferExtension_ = extension; }
+
+    // The player chose the Software renderer and the device renders on the CPU: the driver's mode reports itself
+    // unaccelerated (+0x30), as the original's software driver did. Set before Create.
+    static void SetSoftwareRendering(bool on);
+    static bool SoftwareRendering();
+    // debug: skip every draw whose first stage is not this texture (SC4_ONLYMODEL)
+    static void SetDebugOnlyTexture(std::uint32_t id);
+    static std::uint32_t DebugOnlyTexture();
+
+private:
+    void* colorBufferExtension_ = nullptr;
+};
+
+}  // namespace gd

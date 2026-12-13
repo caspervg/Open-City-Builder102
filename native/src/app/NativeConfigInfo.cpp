@@ -1,8 +1,8 @@
 // The machine information cSC4ConfigRuleManager::GatherInformation (i386 0x00510ab8) reads, from this platform, and the rule
 // files' folders. The original asks cRZVersion (user, module, OS, CPU, memory), the graphic system (screen, video and texture
 // memory) and the driver (its mode's capability fields and its info text: the driver and card names and the card's PCI ids).
-// Here the driver is OpenGL: its vendor / renderer / version strings, the PCI ids and VRAM of the display's DRM device (Linux
-// sysfs), and the texture units the context offers. A machine whose VRAM cannot be read reports its system memory, as the
+// Here the driver is OpenGL or Vulkan (gd::CurrentRendererFacts: its vendor, device and version strings, image units, DXT
+// support and the memory it reports), with the PCI ids and VRAM of the display's DRM device (Linux sysfs). A machine whose VRAM cannot be read reports its system memory, as the
 // original counted AGP memory in.
 #include "app/NativeConfigInfo.h"
 
@@ -12,6 +12,7 @@
 #include <fstream>
 #include <string>
 
+#include "render/gd/HostGDriver.h"
 #include "render/gd/IGZGDriver.h"
 #include "render/gd/VideoModes.h"
 #include "rz/cRZString.h"
@@ -22,7 +23,6 @@
 #include "sc4/ServiceLocator.h"
 
 #if defined(__linux__)
-#include <epoxy/gl.h>
 #include <filesystem>
 #endif
 
@@ -50,11 +50,6 @@ std::filesystem::path DisplayDevice() {
         if (first.empty() || name < first.parent_path().filename().string()) first = device;
     }
     return first;
-}
-
-std::string GLString(GLenum name) {
-    const GLubyte* text = glGetString(name);
-    return text ? reinterpret_cast<const char*>(text) : "";
 }
 
 std::string CPUVendor() {
@@ -133,20 +128,19 @@ void Gather(sc4::ConfigInformation& info, sc4::cSC4RenderProperties* properties)
 
 #if defined(__linux__)
     info.strings[kConfigCPU] = CPUVendor();
-    const bool context = epoxy_gl_version() != 0;
+    const gd::RendererFacts& facts = gd::CurrentRendererFacts();
+    const bool context = facts.valid;
     if (context) {
-        info.strings[kConfigSGLDriverName] = "OpenGL";
-        info.strings[kConfigSGLDriverVersion] = GLString(GL_VERSION);
-        info.strings[kConfigDriverName] = GLString(GL_VENDOR);
-        info.strings[kConfigDriverVersion] = GLString(GL_VERSION);
-        info.strings[kConfigCardName] = GLString(GL_RENDERER);
+        info.strings[kConfigSGLDriverName] = facts.api;
+        info.strings[kConfigSGLDriverVersion] = facts.apiVersion;
+        info.strings[kConfigDriverName] = facts.vendor;
+        info.strings[kConfigDriverVersion] = facts.driverVersion;
+        info.strings[kConfigCardName] = facts.card;
         // dev (not in the original): the card name the rules see; the test sandbox renders with llvmpipe but its kits are
         // written for the settings a fast card gets
         if (const char* card = std::getenv("SC4_CONFIG_CARDNAME"); card && *card) info.strings[kConfigCardName] = card;
-        GLint units = 0;
-        glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &units);
-        info.numbers[kConfigTextureStages] = static_cast<float>(units > 8 ? 8 : units);   // the fixed-function limit of the era
-        info.flags.set(kConfigDXT, epoxy_has_gl_extension("GL_EXT_texture_compression_s3tc"));
+        info.numbers[kConfigTextureStages] = static_cast<float>(facts.textureStages > 8 ? 8 : facts.textureStages);   // the fixed-function limit of the era
+        info.flags.set(kConfigDXT, facts.dxt);
     }
     float vram = 0.0f;
     const std::filesystem::path device = DisplayDevice();
@@ -160,16 +154,7 @@ void Gather(sc4::ConfigInformation& info, sc4::cSC4RenderProperties* properties)
         const std::string bytes = ReadLine(device / "mem_info_vram_total");   // amdgpu
         if (!bytes.empty()) vram = static_cast<float>(std::strtoull(bytes.c_str(), nullptr, 10) >> 20);
     }
-    if (vram <= 0.0f && context && epoxy_has_gl_extension("GL_NVX_gpu_memory_info")) {
-        GLint kilobytes = 0;
-        glGetIntegerv(0x9047 /* GL_GPU_MEMORY_INFO_DEDICATED_VIDMEM_NVX */, &kilobytes);
-        vram = static_cast<float>(kilobytes / 1024);
-    }
-    if (vram <= 0.0f && context && epoxy_has_gl_extension("GL_ATI_meminfo")) {
-        GLint free[4] = {};
-        glGetIntegerv(0x87FC /* GL_TEXTURE_FREE_MEMORY_ATI */, free);
-        vram = static_cast<float>(free[0] / 1024);
-    }
+    if (vram <= 0.0f && context) vram = facts.videoMemoryMB;
     if (vram <= 0.0f) vram = static_cast<float>(total);
     info.numbers[kConfigVideoMemory] = vram;
     info.numbers[kConfigTextureMemory] = vram;

@@ -54,6 +54,7 @@
 #include "sc4/WinLocationSaver.h"
 #include "sc4/ViewInputControlCityScroll.h"
 #include "app/NativeUi.h"
+#include "render/gd/HostGDriver.h"
 #include "app/NativeBoot.h"
 #include "app/NativeCityView.h"
 #include "app/NativeModelMaker.h"
@@ -1032,6 +1033,19 @@ void RunGraphicOptionsDialog(std::function<std::uint8_t*()> preferences) {
             SL::spMS2->MessagePost(message, false);
             message->Release();
         };
+#if !defined(OCB_NO_VULKAN)
+        // Renderer (phase 20): the hardware renderer of the next start, in display.conf; shown: the saved choice, or the one running.
+        services.renderer = [] {
+            const RendererChoice saved = LoadDisplaySettings().renderer;
+            if (saved != RendererChoice::Automatic) return saved == RendererChoice::OpenGL ? 1 : 2;
+            return std::strcmp(gd::CurrentRendererFacts().api.c_str(), "Vulkan") == 0 ? 2 : 1;
+        };
+        services.applyRenderer = [](int choice) {
+            DisplaySettings settings = LoadDisplaySettings();
+            settings.renderer = choice == 1 ? RendererChoice::OpenGL : RendererChoice::Vulkan;
+            SaveDisplaySettings(settings);
+        };
+#endif
         // Display (phase 15): the platform's modes; the choice is kept in display.conf for the next start.
         if (GetDisplayModeHost().apply) {
             static std::vector<FullscreenSize> sizes;

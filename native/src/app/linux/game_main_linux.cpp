@@ -151,6 +151,10 @@
 #include "gz/WinTextEdit.h"
 #include "gz/WinStyle.h"
 #include "render/gd/GLGDriver.h"
+#if !defined(OCB_NO_VULKAN)
+#include "render/gd/VKGDriver.h"
+#include <SDL3/SDL_vulkan.h>
+#endif
 #include "app/NativeAutomata.h"
 #include "app/NativeLighting.h"
 #include "app/NativeJobs.h"
@@ -213,7 +217,8 @@ float gUiDetailX = 1.0f, gUiDetailY = 1.0f;   // window pixels per game pixel (p
 std::uint32_t gButtons = 0;   // the SDL mouse button mask (the right button drives scrolling)
 
 SDL_Window* gWindow = nullptr;
-std::unique_ptr<gd::cGLGDriver> gDriver;
+std::unique_ptr<gd::cHostGDriver> gDriver;
+bool gUsingGL = true;   // the OpenGL driver (the window swaps its buffers); false: Vulkan (the driver presents)
 std::unique_ptr<native::Graphics> gGraphics;
 std::unique_ptr<native::WinMgr> gMgr;
 
@@ -1304,20 +1309,9 @@ void Present() {
     SDL_GetWindowSize(gWindow, &ww, &wh);
     const Placement p = FramePlacement();
     const float density = float(pw) / float(std::max(1, ww));   // window points -> pixels
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
-    glDisable(GL_SCISSOR_TEST);
-    glClearColor(0, 0, 0, 1);
-    glClear(GL_COLOR_BUFFER_BIT);
-    gDriver->Present(int(std::lround(p.x * density)), int(std::lround(float(ph) - (p.y + p.h) * density)),
-                     int(std::lround(p.w * density)), int(std::lround(p.h * density)));
-    // The frame's alpha is whatever the original's blending left there (mostly 0: it never cared), and the blit carries it into the
-    // window. macOS composites the window with that alpha, so the frame showed as black there: the window is made opaque again.
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
-    glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_TRUE);
-    glClearColor(0, 0, 0, 1);
-    glClear(GL_COLOR_BUFFER_BIT);
-    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-    SDL_GL_SwapWindow(gWindow);
+    gDriver->PresentFrame(int(std::lround(p.x * density)), int(std::lround(p.y * density)), int(std::lround(p.w * density)),
+                          int(std::lround(p.h * density)), pw, ph);
+    if (gUsingGL) SDL_GL_SwapWindow(gWindow);
     native::NoteFramePresented();
     PaceFrame();
 }
@@ -4091,7 +4085,7 @@ int main(int argc, char** argv) {
     native::SetFullScreenMode(fullscreen);
     native::SetDisplayGeometry(windowW, windowH, gH);
     // The shot and scenario runs draw into a hidden window: the frame target is offscreen anyway, the window only holds the context.
-    SDL_WindowFlags flags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+    SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
     gScriptPresent = !interactive && std::getenv("SC4_SCRIPTPRESENT") != nullptr;
     if (!interactive && !gScriptPresent) flags |= SDL_WINDOW_HIDDEN;
     if (fullscreen) flags |= SDL_WINDOW_FULLSCREEN;
@@ -4102,37 +4096,88 @@ int main(int argc, char** argv) {
         if (interactive) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Open City Builder", text.c_str(), gWindow);
         return 1;
     };
-    gWindow = SDL_CreateWindow("Open City Builder", int(windowW / contentScale), int(windowH / contentScale), flags);
-    if (!gWindow) return startFailed(std::string("The game window could not be opened: ") + SDL_GetError());
-    if (displayMode == native::DisplayMode::Fullscreen) SDL_SetWindowFullscreenMode(gWindow, &exclusive);
-    gDisplayMode = displayMode;
-    gFullscreenSize = {exclusive.w, exclusive.h, exclusive.refresh_rate};
-    SetWindowIconFromLogo(gWindow);
-    SDL_GLContext context = SDL_GL_CreateContext(gWindow);
-    if (!context && softwareWanted) {   // no software rasterizer here: the GPU, and the next save keeps the Hardware choice
-        std::fprintf(stderr, "software renderer unavailable (%s): using the GPU\n", SDL_GetError());
-        SDL_DestroyWindow(gWindow);
-        SDL_QuitSubSystem(SDL_INIT_VIDEO);
-        unsetenv("LIBGL_ALWAYS_SOFTWARE");
-        unsetenv("__GLX_VENDOR_LIBRARY_NAME");
-        unsetenv("GALLIUM_DRIVER");
-        if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) { std::fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
-        gWindow = SDL_CreateWindow("Open City Builder", int(windowW / contentScale), int(windowH / contentScale), flags);
-        if (!gWindow) { std::fprintf(stderr, "SDL window: %s\n", SDL_GetError()); return 1; }
+    const auto openWindow = [&](SDL_WindowFlags api) {
+        gWindow = SDL_CreateWindow("Open City Builder", int(windowW / contentScale), int(windowH / contentScale), flags | api);
+        if (!gWindow) return false;
         if (displayMode == native::DisplayMode::Fullscreen) SDL_SetWindowFullscreenMode(gWindow, &exclusive);
         SetWindowIconFromLogo(gWindow);
-        context = SDL_GL_CreateContext(gWindow);
+        return true;
+    };
+    gDisplayMode = displayMode;
+    gFullscreenSize = {exclusive.w, exclusive.h, exclusive.refresh_rate};
+    // The renderer: Graphic Options > Renderer at an interactive start (Automatic = Vulkan where it runs the game; SC4_SAVEDDISPLAY=1
+    // has a scripted run read it too), OpenGL for scripted runs; SC4_RENDERER=gl|vulkan overrides both. The Software choice renders on Mesa's llvmpipe, through OpenGL. Vulkan that cannot
+    // start (no loader, no device that can run the game) falls back to OpenGL and says why in the session log.
+    std::unique_ptr<gd::cHostGDriver> vulkanDriver;
+#if !defined(OCB_NO_VULKAN)
+    {
+        bool wantVulkan = false;
+        if (const char* r = std::getenv("SC4_RENDERER"); r && *r) wantVulkan = std::strcmp(r, "vulkan") == 0;
+        else if (interactive || std::getenv("SC4_SAVEDDISPLAY")) wantVulkan = native::LoadDisplaySettings().renderer != native::RendererChoice::OpenGL;
+        if (wantVulkan && softwareWanted) {
+            std::printf("renderer: OpenGL (the Software choice renders through OpenGL)\n");
+            wantVulkan = false;
+        }
+        if (wantVulkan) {
+            std::string why;
+            if (!openWindow(SDL_WINDOW_VULKAN)) {
+                why = std::string("no Vulkan window: ") + SDL_GetError();
+            } else {
+                gd::VulkanHost host;
+                host.getInstanceProcAddr = reinterpret_cast<PFN_vkGetInstanceProcAddr>(SDL_Vulkan_GetVkGetInstanceProcAddr());
+                Uint32 count = 0;
+                if (const char* const* names = SDL_Vulkan_GetInstanceExtensions(&count))
+                    for (Uint32 i = 0; i < count; ++i) host.instanceExtensions.emplace_back(names[i]);
+                if (interactive || gScriptPresent)   // a hidden window shows nothing: no swapchain
+                    host.createSurface = [](VkInstance instance) {
+                        VkSurfaceKHR surface = VK_NULL_HANDLE;
+                        if (!SDL_Vulkan_CreateSurface(gWindow, instance, nullptr, &surface)) {
+                            std::fprintf(stderr, "renderer: no Vulkan surface: %s\n", SDL_GetError());
+                            return VkSurfaceKHR(VK_NULL_HANDLE);
+                        }
+                        return surface;
+                    };
+                if (!host.getInstanceProcAddr) why = std::string("no Vulkan loader: ") + SDL_GetError();
+                else vulkanDriver = gd::cVKGDriver::Create(host, std::uint32_t(gW), std::uint32_t(gH), std::uint32_t(windowW), std::uint32_t(windowH), nullptr, why);
+                if (!vulkanDriver) {
+                    SDL_DestroyWindow(gWindow);
+                    gWindow = nullptr;
+                }
+            }
+            if (!vulkanDriver) std::printf("renderer: Vulkan could not start (%s): OpenGL\n", why.c_str());
+        }
     }
-    if (!context)
-        return startFailed(std::string("Open City Builder needs OpenGL 3.3, and this computer's graphics driver did not provide it (") +
-                           SDL_GetError() + ").\n\nInstall your graphics card's own driver. In a virtual machine, turn on 3D acceleration "
-                           "for its display.");
-    const std::string glRenderer = reinterpret_cast<const char*>(glGetString(GL_RENDERER));
-    gd::cGLGDriver::SetSoftwareRendering(softwareWanted && glRenderer.find("llvmpipe") != std::string::npos);
-    if (gd::cGLGDriver::SoftwareRendering()) std::printf("renderer: software (the Graphic Options' Software choice)\n");
-    SDL_GL_SetSwapInterval(1);
-    std::printf("gl: %s / %s\n", reinterpret_cast<const char*>(glGetString(GL_RENDERER)), reinterpret_cast<const char*>(glGetString(GL_VERSION)));
-    EnableGlMessageLog();
+#endif
+    SDL_GLContext context = nullptr;
+    gUsingGL = !vulkanDriver;
+    if (vulkanDriver) {
+        const gd::RendererFacts facts = vulkanDriver->Facts();
+        std::printf("renderer: Vulkan\nvulkan: %s / Vulkan %s\n", facts.card.c_str(), facts.apiVersion.c_str());
+    } else {
+        if (!openWindow(SDL_WINDOW_OPENGL)) return startFailed(std::string("The game window could not be opened: ") + SDL_GetError());
+        context = SDL_GL_CreateContext(gWindow);
+        if (!context && softwareWanted) {   // no software rasterizer here: the GPU, and the next save keeps the Hardware choice
+            std::fprintf(stderr, "software renderer unavailable (%s): using the GPU\n", SDL_GetError());
+            SDL_DestroyWindow(gWindow);
+            SDL_QuitSubSystem(SDL_INIT_VIDEO);
+            unsetenv("LIBGL_ALWAYS_SOFTWARE");
+            unsetenv("__GLX_VENDOR_LIBRARY_NAME");
+            unsetenv("GALLIUM_DRIVER");
+            if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) { std::fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
+            if (!openWindow(SDL_WINDOW_OPENGL)) { std::fprintf(stderr, "SDL window: %s\n", SDL_GetError()); return 1; }
+            context = SDL_GL_CreateContext(gWindow);
+        }
+        if (!context)
+            return startFailed(std::string("Open City Builder needs OpenGL 3.3, and this computer's graphics driver did not provide it (") +
+                               SDL_GetError() + ").\n\nInstall your graphics card's own driver. In a virtual machine, turn on 3D acceleration "
+                               "for its display.");
+        const std::string glRenderer = reinterpret_cast<const char*>(glGetString(GL_RENDERER));
+        gd::cHostGDriver::SetSoftwareRendering(softwareWanted && glRenderer.find("llvmpipe") != std::string::npos);
+        if (gd::cHostGDriver::SoftwareRendering()) std::printf("renderer: software (the Graphic Options' Software choice)\n");
+        SDL_GL_SetSwapInterval(1);
+        std::printf("renderer: OpenGL\ngl: %s / %s\n", reinterpret_cast<const char*>(glGetString(GL_RENDERER)), reinterpret_cast<const char*>(glGetString(GL_VERSION)));
+        EnableGlMessageLog();
+    }
     std::printf("game data: %s\n", platform::GameDataDir().c_str());
     if (std::error_code missing; !std::filesystem::exists(platform::GameDataDir() + "SimCity_1.dat", missing)) {
         // started without the launcher (open-city-builder), or the folder it was given has gone
@@ -4149,7 +4194,13 @@ int main(int argc, char** argv) {
 
     gz::SetWinTextEditHost(&gTextEditHost);
     gz::SetWinGridHost(&gGridHost);
-    gDriver = gd::cGLGDriver::Create(std::uint32_t(gW), std::uint32_t(gH), std::uint32_t(windowW), std::uint32_t(windowH));
+    if (vulkanDriver) {
+        gd::SetRendererFacts(vulkanDriver->Facts());
+        gDriver = std::move(vulkanDriver);
+    } else {
+        gDriver = gd::cGLGDriver::Create(std::uint32_t(gW), std::uint32_t(gH), std::uint32_t(windowW), std::uint32_t(windowH));
+        if (gDriver) gd::SetRendererFacts(gDriver->Facts());
+    }
     native::SetSnapshotFrameReader([](std::vector<std::uint8_t>& bgra, std::uint32_t& w, std::uint32_t& h) {
         return gDriver && gDriver->ReadBack(bgra, w, h);
     });
@@ -4423,7 +4474,7 @@ int main(int argc, char** argv) {
     if (!native::ShutdownApplication()) CloseWindows();
     native::AudioPreAppShutdown();   // the sound services and the output: its voices are SDL audio streams, they go before SDL_Quit
     if (gDriver) gDriver->DetachContext();
-    SDL_GL_DestroyContext(context);
+    if (context) SDL_GL_DestroyContext(context);
     SDL_DestroyWindow(gWindow);
     SDL_Quit();
     LeakCheckAtExit();

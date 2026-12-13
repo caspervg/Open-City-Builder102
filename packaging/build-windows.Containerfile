@@ -45,3 +45,8 @@ RUN git clone -q --depth 1 --branch ${FFMPEG_TAG} https://github.com/FFmpeg/FFmp
       --disable-everything --disable-autodetect --disable-programs --disable-doc --disable-network --disable-shared --enable-static \
       --disable-avdevice --disable-avfilter --enable-demuxer=ea --enable-decoder=eamad,adpcm_ea_r1 --enable-swscale --enable-swresample \
  && make -j8 && make install && cd / && rm -rf /src/ffmpeg
+# The Vulkan driver (phase 20): the Khronos headers, pinned (the loader is opened at run time through SDL, never linked), and
+# glslang's glslangValidator for its shaders.
+RUN apt-get update -q && apt-get install -y -q --no-install-recommends glslang-tools git ca-certificates && rm -rf /var/lib/apt/lists/* \
+ && git clone -q --depth 1 --branch vulkan-sdk-1.4.363.0 https://github.com/KhronosGroup/Vulkan-Headers.git /src/vkh \
+ && mkdir -p /opt/deps/include && cp -r /src/vkh/include/vulkan /src/vkh/include/vk_video /opt/deps/include/ && rm -rf /src/vkh

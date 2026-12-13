@@ -137,6 +137,7 @@ bool cSC4VideoPreferencesWinProc::ShowDialog() {
     // resource strings, as the original does), so the two buttons are hidden.
     for (std::uint32_t id : {0x2ab6c376u, 0x2ab6c377u}) if (cIGZWin* w = window->GetChildWindowFromIDRecursive(id)) w->SetFlag(kWinFlagVisible, false);
     SetDisplayControls();
+    if (cIGZWin* w = window->GetChildWindowFromIDRecursive(kRendererOpenGLId)) w->SetNotificationTarget(window);
     if (cIGZWin* notice = window->GetChildWindowFromIDRecursive(kNoticePage)) notice->SetFlag(kWinFlagVisible, false);
     if (cIGZWin* options = window->GetChildWindowFromIDRecursive(kOptionsPage)) options->SetFlag(kWinFlagVisible, true);
     return true;
@@ -180,6 +181,11 @@ void cSC4VideoPreferencesWinProc::SelectDisplayMode(int mode) {
     for (int i = 0; i < 3; ++i) SetOn(window, kDisplayModeIds[i], i == mode);
 }
 
+bool cSC4VideoPreferencesWinProc::RendererOffered() const {
+    cIGZWin* window = dialog_ ? dialog_->AsIGZWin() : nullptr;
+    return window && g_services.renderer && g_services.applyRenderer && window->GetChildWindowFromIDRecursive(kRendererOpenGLId);
+}
+
 // The buttons from the block (Mac i386 0x002c0a86); remembers the block for the restart test.
 void cSC4VideoPreferencesWinProc::SetButtonsBasedOnPreferences() {
     const std::uint8_t* p = g_services.preferences ? g_services.preferences() : nullptr;
@@ -188,6 +194,14 @@ void cSC4VideoPreferencesWinProc::SetButtonsBasedOnPreferences() {
     std::memcpy(opened_, p + kBlock, kBlockSize);
     for (const Choice& c : kChoices) SetOn(window, c.id, Read(p, c.offset, Wide(c.offset)) == c.value);
     for (const Check& c : kChecks) SetOn(window, c.id, p[c.offset] != 0);
+    renderer_ = 0;
+    if (RendererOffered()) {   // the hardware renderer: Vulkan (the original Hardware button) or OpenGL
+        renderer_ = g_services.renderer() == 1 ? 1 : 2;
+        const bool hardware = p[0xf13] == 1;
+        SetOn(window, 0x6a57da57, hardware && renderer_ == 2);
+        SetOn(window, kRendererOpenGLId, hardware && renderer_ == 1);
+        if (std::getenv("SC4_DEBUG")) std::printf("graphic options: renderer %s\n", !hardware ? "software" : renderer_ == 1 ? "opengl" : "vulkan");
+    }
     const std::uint32_t running = g_services.currentHeight ? static_cast<std::uint32_t>(g_services.currentHeight()) : Read(p, 0xf20, true);
     for (int i = 0; i < 4; ++i) {   // the choice the game runs at now
         std::uint32_t width = 0, height = 0;
@@ -203,6 +217,7 @@ void cSC4VideoPreferencesWinProc::SetPreferenceOptions() {
     cIGZWin* window = dialog_ ? dialog_->AsIGZWin() : nullptr;
     if (!p || !window) return;
     for (const Choice& c : kChoices) if (IsOn(window, c.id)) Write(p, c.offset, Wide(c.offset), c.value);
+    if (renderer_ && IsOn(window, kRendererOpenGLId)) p[0xf13] = 1;   // OpenGL is the hardware renderer too
     for (const Check& c : kChecks) p[c.offset] = IsOn(window, c.id) ? 1 : 0;
     for (int i = 0; i < 4; ++i) {
         std::uint32_t width = 0, height = 0;
@@ -211,6 +226,7 @@ void cSC4VideoPreferencesWinProc::SetPreferenceOptions() {
     restartNeeded_ = false;
     for (std::size_t at : kRestartFields)
         if (Read(p, at, Wide(at)) != Read(opened_, at - kBlock, Wide(at))) restartNeeded_ = true;
+    if (renderer_ && (IsOn(window, kRendererOpenGLId) ? 1 : IsOn(window, 0x6a57da57) ? 2 : renderer_) != renderer_) restartNeeded_ = true;
     if (restartNeeded_) p[kBlock] = 1;   // the original's "changed" byte (+0xf0c) when the renderer switches
 }
 
@@ -224,6 +240,11 @@ void cSC4VideoPreferencesWinProc::Finish() {
         const gz::cIGZWinCombo* combo = Combo(window, kDisplaySizeComboId);
         const int size = combo ? combo->GetSelection() : -1;
         if (mode != displayMode_ || (mode == 2 && size != displaySize_)) g_services.applyDisplay(mode, size);
+    }
+    // the hardware renderer chosen, kept by the host for the next start
+    if (cIGZWin* window = dialog_ ? dialog_->AsIGZWin() : nullptr; window && renderer_) {
+        const int chosen = IsOn(window, kRendererOpenGLId) ? 1 : IsOn(window, 0x6a57da57) ? 2 : 0;
+        if (chosen && chosen != renderer_) g_services.applyRenderer(chosen);
     }
     if (g_services.savePreferences) g_services.savePreferences();
     if (p && g_services.applyVideo) g_services.applyVideo(p + kBlock);
@@ -262,7 +283,17 @@ bool cSC4VideoPreferencesWinProc::HandleControlMessage(std::uint32_t id) {   // 
     auto group = [&](std::size_t offset) {
         for (const Choice& c : kChoices) if (c.offset == offset) SetOn(window, c.id, c.id == id);
     };
-    for (const Choice& c : kChoices) if (c.id == id) { group(c.offset); return true; }
+    if (id == kRendererOpenGLId) {   // the renderer group's third button
+        group(0xf13);
+        SetOn(window, kRendererOpenGLId, true);
+        return true;
+    }
+    for (const Choice& c : kChoices)
+        if (c.id == id) {
+            group(c.offset);
+            if (c.offset == 0xf13) SetOn(window, kRendererOpenGLId, false);
+            return true;
+        }
     for (int i = 0; i < 3; ++i) if (kDisplayModeIds[i] == id) { SelectDisplayMode(i); return true; }
     for (std::uint32_t resolutionId : kResolutionIds)
         if (resolutionId == id) {

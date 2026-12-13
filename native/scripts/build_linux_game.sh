@@ -45,6 +45,8 @@ else OBJ=build/linux_obj; OUT=build/sc4_game_linux; OPT="-O1 -g"; LD=""; fi
 [ "$(uname -s)" = Darwin ] && [ "$MODE" != macos ] && LD="$LD -arch $(uname -m)"   # the dev build: this Mac's own architecture
 mkdir -p $OBJ
 PKG="$(pkg-config --cflags sdl3 epoxy freetype2 libpng libjpeg libmpg123)"
+# the Vulkan headers: the release images keep the pinned Khronos copy in /opt/deps/include; elsewhere the system's
+[ -f /opt/deps/include/vulkan/vulkan.h ] && PKG="$PKG -I/opt/deps/include"
 # The intro movies decode through FFmpeg when it is installed (libavformat, libavcodec, libavutil, libswscale, libswresample);
 # without it the game builds the same and skips the intro.
 FFMPEG_PKGS="libavformat libavcodec libavutil libswscale libswresample"
@@ -69,6 +71,19 @@ if [ ! -f build/generated/app_icon.inc ] || [ ../art/logo-256.png -nt build/gene
   rm -f $OBJ/src_app_linux_game_main_linux.cpp.o
 fi
 CF="$CF -Ibuild/generated"
+# The Vulkan driver's shaders (src/render/vk/shaders), SPIR-V in arrays compiled into the game (glslang's glslangValidator). macOS
+# has no Vulkan driver (it stays on OpenGL): its build leaves the Vulkan sources out.
+if [ "$MODE" != macos ]; then
+  GLSLANG=$(command -v glslangValidator || true)
+  [ -n "$GLSLANG" ] || { echo "glslangValidator (glslang) is needed to build the Vulkan driver's shaders"; exit 1; }
+  for sh in vert frag; do
+    src=src/render/vk/shaders/gd.$sh; inc=build/generated/vk_gd_$sh.inc
+    if [ ! -f "$inc" ] || [ "$src" -nt "$inc" ]; then
+      var=kGd$(echo ${sh:0:1} | tr a-z A-Z)${sh:1}
+      "$GLSLANG" -V --target-env vulkan1.1 --quiet --vn "$var" -o "$inc" "$src" || exit 1
+    fi
+  done
+fi
 # The scripting language: Lua 5.0.2 as a static library, and its Lua 4 compatibility script compiled into the host.
 LUA=../third_party/lua-5.0.2
 CF="$CF -I$LUA/include -I$LUA/src"
@@ -80,6 +95,8 @@ LIST=scripts/linux_game_link_list.txt
 if [ "$MODE" = cover ]; then grep -v "^#" scripts/linux_game_link_list.txt > $OBJ/link_list.txt; echo src/platform/FuncCoverage.cpp >> $OBJ/link_list.txt; LIST=$OBJ/link_list.txt; fi
 # Windows: the same sources with the Windows crash handler in place of the Linux one
 if [ "$MODE" = windows ]; then grep -v "^#" scripts/linux_game_link_list.txt | sed 's#^src/app/linux/CrashLog.cpp$#src/app/win/CrashLog.cpp#' > $OBJ/link_list.txt; LIST=$OBJ/link_list.txt; fi
+# macOS: no Vulkan driver
+if [ "$MODE" = macos ]; then grep -v "^#" scripts/linux_game_link_list.txt | grep -v -e '^src/render/vk/' -e '^src/render/gd/VKGDriver.cpp$' > $OBJ/link_list.txt; LIST=$OBJ/link_list.txt; CF="$CF -DOCB_NO_VULKAN"; fi
 # Objects compiled with other flags are rebuilt: a flag change (a new warning, a new define) reaches every object.
 if [ "$(cat $OBJ/.flags 2>/dev/null)" != "$CF" ]; then rm -f $OBJ/*.o; echo "$CF" > $OBJ/.flags; fi
 OBJS=""

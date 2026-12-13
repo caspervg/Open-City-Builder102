@@ -9,56 +9,35 @@
 #include <memory>
 #include <vector>
 
-#include "render/gd/GDriverBase.h"
-#include "render/gd/IBackingStore.h"
+#include "render/gd/HostGDriver.h"
 #include "render/gd/VideoModes.h"
 
 namespace gd {
 
-// Clear mask bits of the shipped driver (not GL's): colour 0x4000, depth 0x1000, stencil 0x2000.
-constexpr std::uint32_t kClearColor = 0x4000, kClearDepth = 0x1000, kClearStencil = 0x2000;
-
-class cGLGDriver final : public cGDriverBase {
+class cGLGDriver final : public cHostGDriver {
 public:
     // Needs a current OpenGL 3.3 core context. `width` x `height` is the game's (logical) resolution, the one every
     // rectangle the game passes is in; the frame target is `pixelWidth` x `pixelHeight` (0: the same), and the driver
     // scales viewports, scissors, clears and backing-store copies onto it, so geometry renders at the full pixel size.
-    // The context renders on the CPU because the player chose the Software renderer (Mesa's llvmpipe): the driver's mode then
-    // reports itself unaccelerated (+0x30), as the original's software driver did. Set before Create.
-    static void SetSoftwareRendering(bool on);
-    static bool SoftwareRendering();
     static std::unique_ptr<cGLGDriver> Create(std::uint32_t width, std::uint32_t height, std::uint32_t pixelWidth = 0,
                                               std::uint32_t pixelHeight = 0, IModeSource* modes = nullptr);
-    std::uint32_t PixelWidth() const;
-    std::uint32_t PixelHeight() const;
+    std::uint32_t PixelWidth() const override;
+    std::uint32_t PixelHeight() const override;
     ~cGLGDriver() override;
 
-    // ---- presentation / test hooks (not part of cIGZGDriver) ----
-    // frame target -> the default framebuffer's rectangle (x, y from its bottom-left, in pixels); the caller swaps
-    void Present(int x, int y, int width, int height);
-    bool ReadBack(std::vector<std::uint8_t>& bgra, std::uint32_t& width, std::uint32_t& height);   // top-left origin, pixels
-    IBackingStore* BackingStore();
-    // The renderer's driver-extension query (cSC43DRender::StaticSetGDriver): 0x669565fe is the buffer-region extension, i.e. the
-    // backing store the static city view is kept in.
-    bool Punt(std::uint32_t code, void* data) override {
-        if (code == 0x669565fe && data && !std::getenv("SC4_NOBACKINGSTORE")) {   // SC4_NOBACKINGSTORE=1: A/B without it
-            *static_cast<void**>(data) = BackingStore();
-            return true;
-        }
-        if (code == 0xe69bfe2a && data && colorBufferExtension_) {   // the color-buffer extension (cSC43DRender's snapshots)
-            *static_cast<void**>(data) = colorBufferExtension_;
-            return true;
-        }
-        return cGDriverBase::Punt(code, data);
-    }
-    // The color-buffer extension object the host provides (it reads this driver's frame back); the driver does not own it.
-    void SetColorBufferExtension(void* extension) { colorBufferExtension_ = extension; }
-    std::uint32_t DrawCalls() const;
-    std::uint32_t PipelineCount() const;
-    // The GL context is going away (the window closes, or the process exits with windows still alive): texture and target
-    // deletes after this only forget their objects. A late delete through a dead context crashed at exit on NVIDIA.
-    void DetachContext();
-    static void SetDebugOnlyTexture(std::uint32_t id);   // debug: skip every draw whose first stage is not this texture
+    // ---- cHostGDriver ----
+    // The default framebuffer is cleared black and the frame blitted into the rectangle; the caller swaps.
+    void PresentFrame(int x, int y, int w, int h, int windowWidth, int windowHeight) override;
+    bool ReadBack(std::vector<std::uint8_t>& bgra, std::uint32_t& width, std::uint32_t& height) override;
+    IBackingStore* BackingStore() override;
+    std::uint32_t DrawCalls() const override;
+    std::uint32_t PipelineCount() const override;
+    // A late delete through a dead context crashed at exit on NVIDIA.
+    void DetachContext() override;
+    const char* ApiName() const override { return "OpenGL"; }
+    // The facts of the current context (call with it current).
+    static RendererFacts ContextFacts();
+    RendererFacts Facts() const override { return ContextFacts(); }
 
     // ---- cIGZGDriver ----
     void Clear(std::uint32_t mask) override;
@@ -107,7 +86,6 @@ public:
     void LoadTextureLevel(std::uint32_t texture, std::uint32_t level, std::uint32_t x, std::uint32_t y, std::uint32_t width, std::uint32_t height, eGDTextureFormat format, eGDType type, std::uint32_t rowLength, const void* pixels) override;
 
 private:
-    void* colorBufferExtension_ = nullptr;
     cGLGDriver();
     void MarkStage(bool enabled);
     void Encode(unsigned primitive, const std::uint8_t* vertices, int vertexCount, const std::uint16_t* indices, int indexCount);

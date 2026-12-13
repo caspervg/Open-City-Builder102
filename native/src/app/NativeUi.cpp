@@ -246,6 +246,9 @@ DisplaySettings LoadDisplaySettings() {
         else if (line.rfind("display-mode=", 0) == 0) {
             const std::string mode = line.substr(13);
             settings.mode = mode == "borderless" ? DisplayMode::Borderless : mode == "fullscreen" ? DisplayMode::Fullscreen : DisplayMode::Windowed;
+        } else if (line.rfind("renderer=", 0) == 0) {
+            const std::string renderer = line.substr(9);
+            settings.renderer = renderer == "opengl" ? RendererChoice::OpenGL : renderer == "vulkan" ? RendererChoice::Vulkan : RendererChoice::Automatic;
         } else if (line.rfind("fullscreen-size=", 0) == 0) {
             FullscreenSize size;
             if (std::sscanf(line.c_str() + 16, "%dx%d@%f", &size.width, &size.height, &size.refresh) >= 2 && size.width > 0 && size.height > 0)
@@ -260,7 +263,8 @@ void SaveDisplaySettings(const DisplaySettings& settings) {
     static constexpr const char* kModes[] = {"windowed", "borderless", "fullscreen"};
     std::ofstream out(SettingsDirectory() + "/display.conf");
     out << "# Graphic Options: the game's logical height (Resolution; --scale overrides it), the display mode\n"
-           "# (windowed, borderless or fullscreen; --fullscreen overrides it) and the fullscreen mode's size\n";
+           "# (windowed, borderless or fullscreen; --fullscreen overrides it), the fullscreen mode's size and the renderer\n"
+           "# (opengl or vulkan; none: Vulkan where it runs the game, else OpenGL)\n";
     if (settings.gameHeight > 0) out << "game-height=" << settings.gameHeight << "\n";
     out << "display-mode=" << kModes[static_cast<int>(settings.mode)] << "\n";
     if (settings.size.width > 0 && settings.size.height > 0) {
@@ -268,6 +272,7 @@ void SaveDisplaySettings(const DisplaySettings& settings) {
         std::snprintf(size, sizeof size, "%dx%d@%g", settings.size.width, settings.size.height, double(settings.size.refresh));
         out << "fullscreen-size=" << size << "\n";
     }
+    if (settings.renderer != RendererChoice::Automatic) out << "renderer=" << (settings.renderer == RendererChoice::OpenGL ? "opengl" : "vulkan") << "\n";
 }
 int LoadDisplayHeight() { return LoadDisplaySettings().gameHeight; }
 void SaveDisplayHeight(int height) {
