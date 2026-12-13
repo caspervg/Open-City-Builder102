@@ -2817,6 +2817,8 @@ int RunScenario(const std::string& path) {
                 std::printf("prefsfile: %s mtime %lld.%09ld\n", path.ToChar(), static_cast<long long>(info.st_mtime),
 #if defined(_WIN32)
                             0L);   // whole seconds on Windows
+#elif defined(__APPLE__)
+                            static_cast<long>(info.st_mtimespec.tv_nsec));
 #else
                             static_cast<long>(info.st_mtim.tv_nsec));
 #endif

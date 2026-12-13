@@ -23,6 +23,9 @@ dsymutil "$C/MacOS/sc4_game" -o "$OUT/sc4_game-$V.dSYM" 2>/dev/null || true
 strip -S "$C/MacOS/sc4_game"
 # the Homebrew libraries into the bundle, their load paths rewritten to it
 dylibbundler -od -b -x "$C/MacOS/sc4_game" -d "$C/Frameworks" -p @executable_path/../Frameworks > /dev/null
+# dylibbundler reports a path it could not rewrite and still exits 0: nothing in the bundle may load from Homebrew
+LEFT=$(for f in "$C/MacOS/sc4_game" "$C/Frameworks/"*.dylib; do otool -L "$f" | tail -n +2; done | grep -E "/opt/homebrew|/usr/local" || true)
+[ -z "$LEFT" ] || { echo "libraries still loaded from Homebrew:"; echo "$LEFT" | sort -u; exit 1; }
 
 echo "== launcher"
 ( cd "$R/launcher" && dotnet publish -c Release -r $RID --self-contained -v q -p:PublishSingleFile=true -p:VersionPrefix="$V" \

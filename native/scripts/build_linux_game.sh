@@ -26,6 +26,9 @@ elif [ "$MODE" = windows ]; then OBJ=build/win_obj; OUT=build/sc4_game.exe; OPT=
   LD="-static -Wl,--subsystem,$([ "${WIN_CONSOLE:-0}" = 1 ] && echo console || echo windows)"
 elif [ "$MODE" = cover ]; then OBJ=build/linux_obj_cover; OUT=build/sc4_game_linux_cover; OPT="-O1 -g -finstrument-functions"; LD=""
 else OBJ=build/linux_obj; OUT=build/sc4_game_linux; OPT="-O1 -g"; LD=""; fi
+# macOS: the system frameworks the Apple-only code calls (CoreGraphics: the mouse button state in NativeCityView), and room in the
+# header for the release script's dylibbundler to rewrite the Homebrew library paths to the app bundle's
+[ "$(uname -s)" = Darwin ] && LD="$LD -framework CoreGraphics -Wl,-headerpad_max_install_names"
 mkdir -p $OBJ
 PKG="$(pkg-config --cflags sdl3 epoxy freetype2 libpng libjpeg libmpg123)"
 # The intro movies decode through FFmpeg when it is installed (libavformat, libavcodec, libavutil, libswscale, libswresample);
