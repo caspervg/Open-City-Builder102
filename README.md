@@ -2,8 +2,8 @@
 
 ![Open City Builder](art/banner.jpg)
 
-A decompilation of a classic 2003 city-building game, rebuilt in C++ so it runs natively on Linux at any resolution
-and is easy to mod. Packages for Linux (including the Steam Deck), Windows and macOS are on the
+A decompilation of a classic 2003 city-building game, rebuilt in C++ so it runs natively on Linux, Windows and
+macOS at any resolution and is easy to mod. Packages for Linux (including the Steam Deck), Windows and macOS are on the
 [Releases](https://github.com/codingncaffeine/Open-City-Builder/releases) page. The Mac app is universal: the same app
 runs natively on Apple Silicon (M1 and later) and on Intel Macs, macOS 13 and newer.
 
@@ -12,7 +12,7 @@ save folder, the options and the built-in mods. Keep copies of any city you care
 
 ## Status
 
-The whole retail game runs natively on Linux. Everything a player reaches in the PC release has been ported from that
+The whole retail game runs natively on Linux (the Steam Deck included), Windows and macOS. Everything a player reaches in the PC release has been ported from that
 release's own code, and its behavior is checked against it: the intro, the region screen with new regions and
 imported cities, and every city in it. The game loads the PC release's saved cities and regions, plays them and
 saves them back, and the PC release opens the saves Open City Builder writes.
