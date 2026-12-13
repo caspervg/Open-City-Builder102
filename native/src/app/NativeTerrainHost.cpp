@@ -9,6 +9,9 @@
 #include "sc4/MapUtilities.h"
 #include "sc4/DBSegment.h"
 #include <cstdio>
+#include <cstring>
+#include <cerrno>
+#include "rz/cRZFile.h"
 #include <cstdlib>
 #include <random>
 #include <vector>
@@ -380,8 +383,11 @@ struct NativeTerrainHost final : ITerrainHost {
         std::vector<std::uint8_t> bytes;
         if (!LoadResourceBytes(0, 0x8a5971c5, 0xaa597172, bytes)) return nullptr;
         if (std::getenv("SC4_DEBUG")) std::fprintf(stderr, "terrain host: terrain.ini %zu bytes\n", bytes.size());
-        const std::string path = std::string(std::getenv("TMPDIR") ? std::getenv("TMPDIR") : "/tmp/") + "sc4_terrain.ini";
-        if (FILE* f = std::fopen(path.c_str(), "wb")) { std::fwrite(bytes.data(), 1, bytes.size(), f); std::fclose(f); } else return nullptr;
+        cRZString folder;
+        cRZFile::GetTempDirectory(folder);   // the platform's temporary folder ("/tmp" is no folder on Windows)
+        const std::string path = std::string(folder.ToChar()) + "sc4_terrain.ini";
+        if (FILE* f = std::fopen(path.c_str(), "wb")) { std::fwrite(bytes.data(), 1, bytes.size(), f); std::fclose(f); }
+        else { std::fprintf(stderr, "terrain: cannot write %s (%s): the terrain has no textures\n", path.c_str(), std::strerror(errno)); return nullptr; }
         auto* ini = new IniAdapter(path);
         if (std::getenv("SC4_DEBUG")) { cRZString v; const bool ok = ini->ReadEntry(cRZString("TropicalTextureMapTable"), cRZString("HighCliff"), v); std::fprintf(stderr, "terrain host: HighCliff %d '%s' path %s\n", int(ok), v.ToChar(), path.c_str()); }
         return ini;

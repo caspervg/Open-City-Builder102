@@ -6,10 +6,14 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <filesystem>
+#if defined(_WIN32)
+#include "ocb_windows.h"
+#endif
 
 namespace {
 
@@ -603,7 +607,19 @@ bool cRZFile::GetTempDirectory(cIGZString& out) {
     const char* dir = std::getenv("TMPDIR");
     char buf[1024];
     if (!dir || !*dir) {
-#ifdef __APPLE__
+#if defined(_WIN32)
+        // the user's temporary folder (%TMP% / %TEMP%, normally %LOCALAPPDATA%\Temp); "/tmp" would be \tmp on the current drive,
+        // which Windows does not have
+        const DWORD n = GetTempPathA(sizeof buf, buf);
+        if (n > 0 && n < sizeof buf) {
+            for (DWORD i = 0; i < n; ++i) if (buf[i] == '\\') buf[i] = '/';
+            std::size_t length = n;
+            while (length > 3 && buf[length - 1] == '/') buf[--length] = '\0';   // the '/' is appended below ("C:/" keeps its own)
+            dir = buf;
+        } else {
+            dir = ".";
+        }
+#elif defined(__APPLE__)
         std::size_t n = ::confstr(_CS_DARWIN_USER_TEMP_DIR, buf, sizeof buf);
         dir = (n > 0 && n <= sizeof buf) ? buf : "/tmp";
 #else
@@ -628,6 +644,10 @@ static bool MakeUniqueTempFile(const std::string& dir, std::string prefix, std::
             ::close(fd);
             result = candidate;
             return true;
+        }
+        if (errno != EEXIST) {   // not a name clash: the folder is missing or not writable, and every other name fails too
+            std::fprintf(stderr, "temporary file: cannot create %s (%s)\n", candidate.c_str(), std::strerror(errno));
+            return false;
         }
         --stamp;
     }
