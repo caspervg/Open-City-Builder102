@@ -2,7 +2,7 @@
 // files' folders. The original asks cRZVersion (user, module, OS, CPU, memory), the graphic system (screen, video and texture
 // memory) and the driver (its mode's capability fields and its info text: the driver and card names and the card's PCI ids).
 // Here the driver is OpenGL or Vulkan (gd::CurrentRendererFacts: its vendor, device and version strings, image units, DXT
-// support and the memory it reports), with the PCI ids and VRAM of the display's DRM device (Linux sysfs). A machine whose VRAM cannot be read reports its system memory, as the
+// support and the memory it reports), on every platform; on Linux also the PCI ids and VRAM of the display's DRM device (sysfs). A machine whose VRAM cannot be read reports its system memory, as the
 // original counted AGP memory in.
 #include "app/NativeConfigInfo.h"
 
@@ -128,6 +128,8 @@ void Gather(sc4::ConfigInformation& info, sc4::cSC4RenderProperties* properties)
 
 #if defined(__linux__)
     info.strings[kConfigCPU] = CPUVendor();
+#endif
+    // the graphics device, from the driver in use (OpenGL or Vulkan), on every platform
     const gd::RendererFacts& facts = gd::CurrentRendererFacts();
     const bool context = facts.valid;
     if (context) {
@@ -143,6 +145,7 @@ void Gather(sc4::ConfigInformation& info, sc4::cSC4RenderProperties* properties)
         info.flags.set(kConfigDXT, facts.dxt);
     }
     float vram = 0.0f;
+#if defined(__linux__)   // the display card's PCI ids and (amdgpu) its memory, from sysfs
     const std::filesystem::path device = DisplayDevice();
     if (!device.empty()) {
         const unsigned vendor = static_cast<unsigned>(std::strtoul(ReadLine(device / "vendor").c_str(), nullptr, 16));
@@ -154,11 +157,11 @@ void Gather(sc4::ConfigInformation& info, sc4::cSC4RenderProperties* properties)
         const std::string bytes = ReadLine(device / "mem_info_vram_total");   // amdgpu
         if (!bytes.empty()) vram = static_cast<float>(std::strtoull(bytes.c_str(), nullptr, 10) >> 20);
     }
+#endif
     if (vram <= 0.0f && context) vram = facts.videoMemoryMB;
     if (vram <= 0.0f) vram = static_cast<float>(total);
     info.numbers[kConfigVideoMemory] = vram;
     info.numbers[kConfigTextureMemory] = vram;
-#endif
 
     if (std::getenv("SC4_CONFIGDEBUG")) {
         static const char* kFlags[] = {"hardwareDriver", "DXT", "fullscreen", "MMX", "FPU", "backingStore", "forcedFSAA"};
