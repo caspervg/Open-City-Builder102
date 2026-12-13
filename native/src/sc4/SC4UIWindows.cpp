@@ -151,6 +151,11 @@ bool AlignWindowToWindow(std::uint32_t windowId, std::uint32_t childId, std::uin
             const int x = (mainArea.right - mainArea.left - (area.right - area.left)) * factorX / 2 - area.left;
             const int y = (mainArea.bottom - mainArea.top - (area.bottom - area.top)) * factorY / 2 - area.top;
             window->GZWinOffset(x, y);   // original vslot 0x1c8
+            static const bool debug = std::getenv("SC4_ALIGNDEBUG") != nullptr;   // SC4_ALIGNDEBUG=1: each edge alignment
+            if (debug)
+                std::printf("align: window %08x by \"%s\" in main %dx%d: anchor %d,%d %dx%d -> offset %d,%d\n", windowId, text,
+                            mainArea.right - mainArea.left, mainArea.bottom - mainArea.top, area.left, area.top, area.right - area.left,
+                            area.bottom - area.top, x, y);
             return true;
         }
         // Anything else is a hex window id in the caption.
@@ -161,6 +166,13 @@ bool AlignWindowToWindow(std::uint32_t windowId, std::uint32_t childId, std::uin
     cIGZWin* reference = parent->GetChildWindowFromIDRecursive(alignId);
     if (!reference) return false;
     AlignWindowToWindow(window, child, reference);
+    if (std::getenv("SC4_ALIGNDEBUG")) {
+        int rx = 0, ry = 0;
+        reference->WindowToScreenCoordinates(rx, ry);
+        cIGZWin* refParent = reference->GetParentWin();
+        std::printf("align: window %08x to window %08x at %d,%d (%dx%d, parent %08x)\n", windowId, alignId, rx, ry, reference->GetW(),
+                    reference->GetH(), refParent ? refParent->GetID() : 0u);
+    }
     return true;
 }
 

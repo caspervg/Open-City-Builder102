@@ -1,5 +1,6 @@
 #include "gz/UIScriptService.h"
 
+#include <cstdlib>
 #include <cstdio>
 
 #include "gz/GZCOMDirector.h"          // GZCOM(), RZGetFramework(), cIGZCOM
@@ -210,7 +211,26 @@ cIGZWin* cGZUIScriptService::CreateWindowFromScript(const cGZPersistResourceKey&
                     std::snprintf(text, sizeof(text), "0x%.4u%.4u", static_cast<unsigned>(main->GetW()),
                                   static_cast<unsigned>(main->GetH()));
                     scriptKey.group = RZAtoUint32HexA(text);
-                    if (!persist->TestForKey(scriptKey)) scriptKey.group = key.group;
+                    if (!persist->TestForKey(scriptKey)) {
+                        scriptKey.group = key.group;
+                        // Port: the original ran only in its listed modes, so an exact match or the default (laid out for
+                        // 1024x768 and up) always fit. At any other size (959x600 on a Steam Deck at 135%, 1280x720) the
+                        // default overflowed the screen: below 1024x768 the largest listed mode's variant that fits is taken
+                        // (the data has 800x600 ones for the city panels); from 1024x768 up the default stays.
+                        static constexpr unsigned kModes[][2] = {{1600, 1200}, {1280, 1024}, {1280, 960}, {1152, 864}, {1024, 768}, {800, 600}};
+                        const unsigned w = static_cast<unsigned>(main->GetW()), h = static_cast<unsigned>(main->GetH());
+                        const bool belowDefault = w < 1024 || h < 768;
+                        static const bool exactOnly = std::getenv("SC4_UIVARIANT_EXACT") != nullptr;   // debug: the original's rule
+                        for (const auto& mode : kModes) {
+                            if (exactOnly) break;
+                            if (mode[0] > w || mode[1] > h) continue;
+                            if (!belowDefault && (mode[0] < 1024 || mode[1] < 768)) break;
+                            std::snprintf(text, sizeof(text), "0x%.4u%.4u", mode[0], mode[1]);
+                            cGZPersistResourceKey fitting = key;
+                            fitting.group = RZAtoUint32HexA(text);
+                            if (persist->TestForKey(fitting)) { scriptKey = fitting; break; }
+                        }
+                    }
                 }
             }
         }

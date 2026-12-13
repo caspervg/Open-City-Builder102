@@ -1232,6 +1232,29 @@ void Frame() {
     gLaps.End(gDriver ? gDriver->DrawCalls() : 0, gAppWindow ? gAppWindow->View3D() : nullptr, (gButtons & SDL_BUTTON_RMASK) != 0);
 }
 
+// The scenario verb uicheck: walks the window tree, counts the visible windows and reports each one whose area leaves the screen.
+struct UiCheck {
+    std::string label;
+    cRZRect screen{};
+    int checked = 0, outside = 0;
+    static bool Visit(cIGZWin*, std::uint32_t, void* child, void* context) {
+        auto* self = static_cast<UiCheck*>(context);
+        auto* window = static_cast<cIGZWin*>(child);
+        if (!window->IsVisible()) return true;   // nothing of a hidden window is on screen
+        const cRZRect& area = window->GetAreaAbsolute();
+        ++self->checked;
+        const cRZRect& s = self->screen;
+        if (area.right > area.left && area.bottom > area.top &&
+            (area.left < s.left || area.top < s.top || area.right > s.right || area.bottom > s.bottom)) {
+            ++self->outside;
+            std::printf("uicheck %s: window %08x at %d,%d-%d,%d leaves the %dx%d screen\n", self->label.c_str(), window->GetID(), area.left,
+                        area.top, area.right, area.bottom, s.right - s.left, s.bottom - s.top);
+        }
+        window->EnumChildren(nSC4UI::kChildEnumIID, &UiCheck::Visit, context);
+        return true;
+    }
+};
+
 // Where the frame lands in the window (window points): the frame keeps its aspect ratio, bars fill the rest.
 struct Placement { float x = 0, y = 0, w = 1, h = 1; };
 Placement FramePlacement() {
@@ -2890,6 +2913,15 @@ int RunScenario(const std::string& path) {
         } else if (command == "input") {
             std::string tokens; words >> tokens;
             RunInputScript(tokens);
+        } else if (command == "uicheck") {   // uicheck [LABEL]: every visible window that leaves the screen (hidden ones and their children skipped)
+            std::string label; words >> label;
+            UiCheck check{label};
+            if (cIGZWin* main = gMgr ? gMgr->GetMainWindow() : nullptr) {
+                check.screen = main->GetAreaAbsolute();
+                main->EnumChildren(nSC4UI::kChildEnumIID, &UiCheck::Visit, &check);
+            }
+            std::printf("uicheck %s: %d visible windows, %d outside the %dx%d game\n", label.c_str(), check.checked, check.outside, gW, gH);
+            std::fflush(stdout);
         } else if (command == "displaymode") {   // displaymode windowed|borderless: the Graphic Options' display switch (ApplyDisplayMode)
             std::string which; words >> which;
             const native::DisplayMode mode = which == "borderless" ? native::DisplayMode::Borderless : native::DisplayMode::Windowed;
