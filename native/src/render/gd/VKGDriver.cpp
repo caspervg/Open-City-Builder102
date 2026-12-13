@@ -37,6 +37,7 @@ using vkapi::ResultName;
 constexpr int kFrames = 2;                                   // frames in flight
 constexpr VkFormat kColorFormat = VK_FORMAT_B8G8R8A8_UNORM;   // the frame target and every uncompressed texture (the table's BGRA8)
 constexpr VkDeviceSize kChunkBytes = 32ull << 20;            // one piece of a frame's stream
+constexpr VkDeviceSize kFlushBytes = 64ull << 20;            // a frame that streamed this much is run before it streams more
 constexpr VkDeviceSize kBlockBytes = 64ull << 20;            // one block of device memory images are placed in
 constexpr std::uint32_t kSetsPerPool = 4096;
 
@@ -44,6 +45,9 @@ constexpr std::uint32_t kSetsPerPool = 4096;
 // gltex_kb), so the leak kits read either driver the same way.
 std::atomic<long>& LiveTextures() { static std::atomic<long>& n = platform::LiveCount("gltex"); return n; }
 std::atomic<long>& LiveTextureKB() { static std::atomic<long>& n = platform::LiveCount("gltex_kb"); return n; }
+// The driver's own memory on the same row: the frames' streams and the device memory blocks images are placed in (MB).
+std::atomic<long>& StreamMB() { static std::atomic<long>& n = platform::LiveCount("vkstream_mb"); return n; }
+std::atomic<long>& ImageHeapMB() { static std::atomic<long>& n = platform::LiveCount("vkheap_mb"); return n; }
 long TextureKB(std::uint32_t format, std::uint32_t w, std::uint32_t h, std::uint32_t levels) {
     std::uint64_t bytes = 0;
     for (std::uint32_t l = 0; l < levels; ++l) {
@@ -123,6 +127,7 @@ public:
         if (bytes > kBlockBytes) {   // a dedicated allocation
             VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, nullptr, bytes, type};
             if (f_->vkAllocateMemory(device_, &ai, nullptr, &out.memory) != VK_SUCCESS) return false;
+            ImageHeapMB() += long(bytes >> 20);
             out.block = ~0u;
             out.offset = 0;
             out.size = bytes;
@@ -148,6 +153,7 @@ public:
                 k.type = type;
                 VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, nullptr, kBlockBytes, type};
                 if (f_->vkAllocateMemory(device_, &ai, nullptr, &k.memory) != VK_SUCCESS) return false;
+                ImageHeapMB() += long(kBlockBytes >> 20);
                 k.free[0] = kBlockBytes;
                 blocks_.push_back(std::move(k));
             }
@@ -156,7 +162,7 @@ public:
     }
     void Release(const Placement& p) {
         if (p.block == ~0u) {
-            if (p.memory) f_->vkFreeMemory(device_, p.memory, nullptr);
+            if (p.memory) { f_->vkFreeMemory(device_, p.memory, nullptr); ImageHeapMB() -= long(p.size >> 20); }
             return;
         }
         auto& free = blocks_[p.block].free;
@@ -171,7 +177,7 @@ public:
     }
     void Destroy() {
         for (Block& k : blocks_)
-            if (k.memory) f_->vkFreeMemory(device_, k.memory, nullptr);
+            if (k.memory) { f_->vkFreeMemory(device_, k.memory, nullptr); ImageHeapMB() -= long(kBlockBytes >> 20); }
         blocks_.clear();
     }
 
@@ -222,6 +228,7 @@ struct Frame {
     std::size_t chunk = 0;      // the chunk being filled
     VkDeviceSize pos = 0;       // within it
     std::size_t chunksUsed = 0;
+    VkDeviceSize streamed = 0;  // bytes since the slot was recycled
     std::vector<std::function<void()>> deletes;   // run once the frame's work is done
 };
 
@@ -621,6 +628,7 @@ struct cVKGDriver::Impl {
                 const VkDeviceSize start = (fr.pos + align - 1) / align * align;
                 if (start + bytes <= c.size) {
                     fr.pos = start + bytes;
+                    fr.streamed += bytes;
                     chunk = fr.chunk;
                     offset = start;
                     at = c.mapped + start;
@@ -637,6 +645,7 @@ struct cVKGDriver::Impl {
             const VkBufferUsageFlags usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT |
                                              VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
             if (!MakeBuffer(c.size, usage, false, c.buffer, c.memory, c.mapped)) return false;
+            StreamMB() += long(c.size >> 20);
             auto ai = Make<VkDescriptorSetAllocateInfo>(VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO);
             ai.descriptorPool = statePool;
             ai.descriptorSetCount = 1;
@@ -703,20 +712,28 @@ struct cVKGDriver::Impl {
         // a chunk no frame needed for a while goes (a loading frame streams far more than a played one)
         for (std::size_t i = 0; i < fr.chunks.size(); ++i)
             if (i >= fr.chunksUsed) ++fr.chunks[i].idle;
-        while (fr.chunks.size() > 1 && fr.chunks.back().idle > 120) {
+        while (fr.chunks.size() > 1 && fr.chunks.back().idle > 30) {
             Chunk& c = fr.chunks.back();
             f.vkFreeDescriptorSets(device, statePool, 1, &c.stateSet);
             f.vkDestroyBuffer(device, c.buffer, nullptr);
             f.vkFreeMemory(device, c.memory, nullptr);
+            StreamMB() -= long(c.size >> 20);
             fr.chunks.pop_back();
         }
         fr.chunk = 0;
         fr.pos = 0;
         fr.chunksUsed = 0;
+        fr.streamed = 0;
     }
     void NextFrame() {
         slot = (slot + 1) % kFrames;
         Recycle(frames[slot]);
+    }
+    // A loading frame uploads thousands of textures: once the frame streamed kFlushBytes, what it recorded so far runs and the
+    // stream starts over, so it stays a few chunks long (it grew past a gigabyte without this). Only where no command buffer
+    // is held: the start of a draw or an upload.
+    void BoundStream() {
+        if (frames[slot].streamed >= kFlushBytes) FinishAll();
     }
     // Everything recorded so far runs and is finished when this returns (read-back, a new frame target).
     void FinishAll() {
@@ -836,6 +853,7 @@ struct cVKGDriver::Impl {
     // render pass ends around the copy), so every draw samples what OpenGL would have at that point.
     bool Upload(Texture& t, std::uint32_t level, std::uint32_t x, std::uint32_t y, std::uint32_t w, std::uint32_t h, const std::uint8_t* data,
                 VkDeviceSize bytes) {
+        BoundStream();
         std::size_t chunk = 0;
         VkDeviceSize offset = 0;
         std::uint8_t* at = nullptr;
@@ -1355,6 +1373,7 @@ struct cVKGDriver::Impl {
             for (Chunk& c : fr.chunks) {
                 f.vkDestroyBuffer(device, c.buffer, nullptr);
                 f.vkFreeMemory(device, c.memory, nullptr);
+                StreamMB() -= long(c.size >> 20);
             }
             fr.chunks.clear();
             if (fr.pool) f.vkDestroyCommandPool(device, fr.pool, nullptr);
@@ -1747,6 +1766,7 @@ void cVKGDriver::DrawElements(eGDPrimType mode, int count, eGDType indexType, co
 void cVKGDriver::Encode(VkPrimitiveTopology topology, const std::uint8_t* vertices, int vertexCount, const std::uint16_t* indices, int indexCount) {
     Impl& s = *impl_;
     if (s.gone) return;
+    s.BoundStream();
     s.ApplyDirtyStages();
     PipelineKey key{};
     key.alphaTest = mirror_.alphaTest;
