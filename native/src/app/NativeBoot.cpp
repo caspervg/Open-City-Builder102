@@ -4,6 +4,7 @@
 #if defined(_WIN32)
 #include "ocb_windows.h"
 #endif
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -113,10 +114,26 @@ std::string DocumentsDirectory() {
     return std::string(home && *home ? home : "/tmp") + "/.local/share/open-city-builder";
 }
 
+std::string SettingsDirectory() {
+#if defined(_WIN32)
+    if (!std::getenv("SC4_DOCUMENTS")) {
+        char appData[MAX_PATH] = {};
+        if (SUCCEEDED(SHGetFolderPathA(nullptr, CSIDL_APPDATA | CSIDL_FLAG_CREATE, nullptr, SHGFP_TYPE_CURRENT, appData))) {
+            std::string path = std::string(appData) + "/Open City Builder";
+            for (char& c : path) if (c == '\\') c = '/';
+            std::error_code error;
+            std::filesystem::create_directories(path, error);
+            return path;
+        }
+    }
+#endif
+    return DocumentsDirectory();
+}
+
 // The Graphic Options' renderer row as last saved (preference +0xf13, 0 = Software), read before the window exists so the GL context
 // can be made on the CPU; false without a saved preferences file.
 bool SavedPreferenceSoftwareDriver() {
-    const std::string path = DocumentsDirectory() + "/SimCity 4/SimCity 4.cfg";
+    const std::string path = UserDataDirectory() + "SimCity 4.cfg";
     cRZAutoRefCount<cGZDBSegmentPackedFile> segment(new cGZDBSegmentPackedFile());
     if (!segment->Init()) return false;
     cRZString text(path.c_str());
@@ -167,6 +184,22 @@ std::vector<cRZString>& GameArguments() {
 void SetGameArguments(const std::vector<std::string>& arguments) {
     GameArguments().resize(1);
     for (const std::string& argument : arguments) GameArguments().emplace_back(argument.c_str());
+}
+
+std::string UserDataDirectory() {
+    for (const cRZString& argument : GameArguments()) {
+        const std::string text = argument.ToChar();
+        std::string name = text.substr(0, 9);
+        for (char& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (text.size() > 9 && (name == "-userdir:" || name == "/userdir:")) {
+            std::string path = text.substr(9);
+            if (path.size() >= 2 && path.front() == '"' && path.back() == '"') path = path.substr(1, path.size() - 2);
+            for (char& c : path) if (c == '\\') c = '/';
+            if (!path.empty() && path.back() != '/') path += '/';
+            return path;
+        }
+    }
+    return DocumentsDirectory() + "/SimCity 4/";
 }
 
 bool RunBoot(bool verbose, bool keepAlive, gd::cIGZGDriver* driver, const std::function<void(cGZFramework&, cSC4App&)>& beforeInit) {

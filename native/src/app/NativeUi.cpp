@@ -239,7 +239,7 @@ int CurrentGameHeight() { return g_gameH; }
 
 DisplaySettings LoadDisplaySettings() {
     DisplaySettings settings;
-    std::ifstream in(DocumentsDirectory() + "/display.conf");
+    std::ifstream in(SettingsDirectory() + "/display.conf");
     std::string line;
     while (std::getline(in, line)) {
         if (line.rfind("game-height=", 0) == 0) settings.gameHeight = std::atoi(line.c_str() + 12);
@@ -256,9 +256,9 @@ DisplaySettings LoadDisplaySettings() {
 }
 void SaveDisplaySettings(const DisplaySettings& settings) {
     std::error_code error;
-    std::filesystem::create_directories(DocumentsDirectory(), error);
+    std::filesystem::create_directories(SettingsDirectory(), error);
     static constexpr const char* kModes[] = {"windowed", "borderless", "fullscreen"};
-    std::ofstream out(DocumentsDirectory() + "/display.conf");
+    std::ofstream out(SettingsDirectory() + "/display.conf");
     out << "# Graphic Options: the game's logical height (Resolution; --scale overrides it), the display mode\n"
            "# (windowed, borderless or fullscreen; --fullscreen overrides it) and the fullscreen mode's size\n";
     if (settings.gameHeight > 0) out << "game-height=" << settings.gameHeight << "\n";

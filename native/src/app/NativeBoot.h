@@ -16,6 +16,12 @@ void SetFullScreenMode(bool fullScreen);
 bool GraphicsIsFullScreenMode();
 // Where the game keeps its documents: $SC4_DOCUMENTS, else $XDG_DATA_HOME/open-city-builder, else ~/.local/share/open-city-builder.
 std::string DocumentsDirectory();
+// Where Open City Builder keeps its own settings files (mods.conf, autosave.conf, display.conf, builtin-mods.dat): Windows
+// %APPDATA%\Open City Builder (beside the launcher's launcher.json, not loose in Documents); elsewhere DocumentsDirectory().
+std::string SettingsDirectory();
+// The game's user data folder (regions, plug-ins, SimCity 4.cfg): the -UserDir:<path> the launcher passes for a chosen save
+// folder, else DocumentsDirectory()/SimCity 4/. With a trailing '/'.
+std::string UserDataDirectory();
 bool SavedPreferenceSoftwareDriver();   // the saved Graphic Options renderer row is Software
 // The game's own command-line arguments (its switches: -GZLog:, -intro:, ...), before RunBoot: the framework's command line,
 // which the original builds from the whole process command line. The Linux main's own --options are not among them.

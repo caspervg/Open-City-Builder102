@@ -21,7 +21,7 @@ namespace native {
 
 namespace {
 
-std::string SettingsPath() { return DocumentsDirectory() + "/autosave.conf"; }
+std::string SettingsPath() { return SettingsDirectory() + "/autosave.conf"; }
 
 int ClampMinutes(int minutes) {
     const int steps = (minutes + kAutoSaveStepMinutes / 2) / kAutoSaveStepMinutes;
@@ -83,7 +83,7 @@ AutoSaveSettings LoadAutoSaveSettings() {
 
 void SaveAutoSaveSettings(const AutoSaveSettings& settings) {
     std::error_code error;
-    std::filesystem::create_directories(DocumentsDirectory(), error);
+    std::filesystem::create_directories(SettingsDirectory(), error);
     std::ofstream(SettingsPath(), std::ios::trunc) << FormatAutoSaveSettings(settings);
     gSettings = settings;
     gSettings.minutes = ClampMinutes(settings.minutes);

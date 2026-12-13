@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <string>
 
 #include "gz/GZCOMDirector.h"
@@ -377,8 +378,21 @@ void cSC4App::ReadCommandLine() {
         std::string lowered = Lower(value);
         if (lowered == "off" || lowered == "disabled") {
             userDataDirectory_ = dataDirectory_.ToChar();
-        } else if (IsFullPath(cRZString(value.c_str()))) {
-            userDataDirectory_ = value.c_str();
+        } else {
+            // the launcher's save folder: any full path (a Windows drive path too), with '/' separators and a trailing '/', as
+            // the default folder has; a folder that cannot be made keeps the default
+            std::string path = value;
+            for (char& c : path) if (c == '\\') c = '/';
+            if (!path.empty() && path.back() != '/') path += '/';
+            std::error_code error;
+            if (!std::filesystem::path(path).is_absolute()) {
+                std::fprintf(stderr, "-UserDir: not a full path, the default save folder stays: %s\n", value.c_str());
+            } else if (std::filesystem::create_directories(path, error), std::filesystem::is_directory(path, error)) {
+                userDataDirectory_ = path.c_str();
+                std::printf("save folder: %s\n", path.c_str());
+            } else {
+                std::fprintf(stderr, "-UserDir: %s cannot be made (%s), the default save folder stays\n", path.c_str(), error.message().c_str());
+            }
         }
     }
     // -CPUCount:<n> (a no-op on this platform: SC4SetCPUUsageCount does nothing)

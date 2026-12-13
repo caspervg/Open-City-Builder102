@@ -11,5 +11,5 @@ Keywords=city;builder;simulation;
 Actions=ChooseGame;
 
 [Desktop Action ChooseGame]
-Name=Choose Game Folder
+Name=Game and Save Folders
 Exec=open-city-builder --choose-game

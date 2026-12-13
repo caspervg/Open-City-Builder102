@@ -17,6 +17,7 @@ public partial class MainWindow : Window
         Intro.Text = "Open City Builder plays on the files of your own installed copy of the game (the GOG, Steam or disc edition" +
                      (OperatingSystem.IsWindows() ? "" : ", run under Wine or Proton") + "). Pick the folder that holds SimCity_1.dat.";
         Status.Text = "Looking for the game…";
+        ShowSaveFolder();
         _ = ScanAsync();
     }
 
@@ -83,6 +84,87 @@ public partial class MainWindow : Window
         {
             Status.Text = "The game could not start: " + ex.Message;
         }
+    }
+
+    string? copyFrom;   // the save folder before the last change, while its files may be copied to the new one
+
+    void ShowSaveFolder()
+    {
+        string? chosen = LauncherSettings.Load().SaveFolder;
+        SaveFolderText.Text = chosen ?? Diagnostics.DefaultSaveFolder + " (the default)";
+        ToolTip.SetTip(SaveFolderText, "The default save folder: " + Diagnostics.DefaultSaveFolder);
+        DefaultSaves.IsEnabled = chosen is not null;
+    }
+
+    async void OnChangeSaves(object? sender, RoutedEventArgs e)
+    {
+        IReadOnlyList<IStorageFolder> picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = "Choose the folder for your regions, cities and plug-ins",
+            AllowMultiple = false,
+        });
+        if (picked.Count == 0 || picked[0].TryGetLocalPath() is not { } path) return;
+        SetSaveFolder(Path.TrimEndingDirectorySeparator(path));
+    }
+
+    void OnDefaultSaves(object? sender, RoutedEventArgs e) => SetSaveFolder(null);
+
+    void SetSaveFolder(string? folder)
+    {
+        string before = Diagnostics.SaveFolder;
+        LauncherSettings settings = LauncherSettings.Load();
+        settings.SaveFolder = folder is null || PathsEqual(folder, Diagnostics.DefaultSaveFolder) ? null : folder;
+        settings.Save();
+        ShowSaveFolder();
+        string after = Diagnostics.SaveFolder;
+        bool offerCopy = !PathsEqual(before, after) && HasCities(before) && !HasCities(after);
+        copyFrom = offerCopy ? before : null;
+        CopySaves.IsVisible = offerCopy;
+        Status.Text = PathsEqual(before, after) ? "" :
+            "The game uses " + after + " from its next start." + (offerCopy ? " Your cities are still in " + before + "." : "");
+    }
+
+    async void OnCopySaves(object? sender, RoutedEventArgs e)
+    {
+        if (copyFrom is not { } from) return;
+        string to = Diagnostics.SaveFolder;
+        CopySaves.IsEnabled = false;
+        Status.Text = "Copying from " + from + "…";
+        try
+        {
+            int copied = await Task.Run(() => CopyTree(from, to));   // file copies: off the UI thread
+            Status.Text = $"Copied {copied} files to {to}. The old folder is unchanged.";
+            CopySaves.IsVisible = false;
+            copyFrom = null;
+        }
+        catch (Exception ex) { Status.Text = "The copy stopped: " + ex.Message; }
+        finally { CopySaves.IsEnabled = true; }
+    }
+
+    static bool HasCities(string folder)
+    {
+        try { return Directory.Exists(Path.Combine(folder, "Regions")) && Directory.EnumerateFileSystemEntries(Path.Combine(folder, "Regions")).Any(); }
+        catch (Exception) { return false; }
+    }
+
+    static bool PathsEqual(string a, string b) =>
+        string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(a)), Path.TrimEndingDirectorySeparator(Path.GetFullPath(b)),
+                      OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Copies every file under <paramref name="from"/> to the same place under <paramref name="to"/>, keeping files that
+    /// are already there; returns how many it copied.</summary>
+    static int CopyTree(string from, string to)
+    {
+        int copied = 0;
+        foreach (string file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
+        {
+            string target = Path.Combine(to, Path.GetRelativePath(from, file));
+            if (File.Exists(target)) continue;
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(file, target);
+            ++copied;
+        }
+        return copied;
     }
 
     void OnQuit(object? sender, RoutedEventArgs e) => Close();

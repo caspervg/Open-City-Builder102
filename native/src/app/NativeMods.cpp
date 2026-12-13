@@ -45,7 +45,7 @@ using mods::BuiltinMod;
 using mods::BuiltinMods;
 
 // ---- the player's choices: <documents>/mods.conf, "key=1" per mod that is on and "key.amount=N" per slider -------------
-std::string ChoicesPath() { return DocumentsDirectory() + "/mods.conf"; }
+std::string ChoicesPath() { return SettingsDirectory() + "/mods.conf"; }
 
 mods::Choices LoadChoices() {
     std::ifstream in(ChoicesPath());
@@ -63,7 +63,7 @@ void SaveChoices(const mods::Choices& choices) {
 }
 
 // ---- the packed file of the mods that are on ------------------------------------------------------------------------
-std::string PackedFilePath() { return DocumentsDirectory() + "/builtin-mods.dat"; }
+std::string PackedFilePath() { return SettingsDirectory() + "/builtin-mods.dat"; }
 
 void WritePackedFile(const std::map<mods::Key, std::vector<std::uint8_t>>& records, const std::string& path) {
     std::vector<std::uint8_t> file(96, 0);

@@ -3,7 +3,8 @@
 ![Open City Builder](art/banner.jpg)
 
 A decompilation of a classic 2003 city-building game, rebuilt in C++ so it runs natively on Linux at any resolution
-and is easy to mod. Windows and Mac builds will be available once the project reaches its pre-release.
+and is easy to mod. Packages for Linux (including the Steam Deck) and Windows are on the
+[Releases](https://github.com/codingncaffeine/Open-City-Builder/releases) page; a Mac build follows.
 
 ## Status
 
@@ -40,8 +41,9 @@ The Mods section of the options turns on changes the retail game never had. Out 
 
 ## Not done yet
 
-- Releases: there is no release yet. Linux packages come first, then the Windows and Mac builds.
+- The Mac build.
 - Replacing or adding buildings, props and textures from a model, a picture and a short text file.
+- A Vulkan renderer, and the simulation on its own thread.
 - A web build.
 
 ## You need your own copy
@@ -50,7 +52,52 @@ Open City Builder contains no game data, art, sound, text or executable code fro
 your own legally purchased copy of the game (the PC release, version 1.1.641, the current digital edition). The build
 reads that copy's data folder and never changes it. Nothing from that copy may ever be added to this repository.
 
-## Building and running (Linux)
+## Installing
+
+Download a package from the [Releases](https://github.com/codingncaffeine/Open-City-Builder/releases) page. Every
+package is 64-bit and needs a graphics driver with OpenGL 3.3.
+
+| System | Package | How |
+| --- | --- | --- |
+| Debian, Ubuntu, Linux Mint, Pop!_OS | `open-city-builder_VERSION_amd64.deb` | `sudo apt install ./open-city-builder_VERSION_amd64.deb` |
+| Arch Linux and derivatives | AUR: `open-city-builder-bin` | `yay -S open-city-builder-bin` (or any AUR helper) |
+| Steam Deck, any other Linux | `Open_City_Builder-VERSION-x86_64.AppImage` | Make it executable and run it. On the Deck, add it to Steam as a non-Steam game to play in Game Mode. |
+| Any Linux, by hand | `open-city-builder-VERSION-linux-x64.tar.gz` | Extract it and run `open-city-builder` from its folder. |
+| Windows 10 and 11 | `open-city-builder-VERSION-windows-x64-setup.exe` | Run it. It installs for your user only and needs no administrator rights. |
+| Windows, no installer | `open-city-builder-VERSION-windows-x64.zip` | Extract it and run `open-city-builder.exe`. |
+
+### First start
+
+Open City Builder starts with a small launcher that looks for your copy of the game: Steam libraries, Wine and Proton
+prefixes (Lutris, Heroic, Bottles, PlayOnLinux) and, on Windows, the GOG and Steam install entries. Pick your copy, or
+use Browse… to point at the game's install folder (the one holding its `.dat` files and the `Apps` folder), then Play.
+The launcher remembers the choice and starts the game straight away from then on.
+
+To change the game folder or the save folder later, open the launcher window: the "Game and Save Folders" action of the
+desktop entry on Linux, the "Open City Builder Folders" Start menu entry on Windows, or `open-city-builder --choose-game`.
+
+### Where your cities are kept
+
+| System | Default save folder |
+| --- | --- |
+| Linux | `~/.local/share/open-city-builder/SimCity 4/` |
+| Windows | `Documents\SimCity 4\`, the folder the PC release uses, so its regions and cities show up as they are |
+
+Change… in the launcher's Saves row picks another folder, and Default goes back. When the new folder is empty, the
+launcher offers to copy your regions, plug-ins and settings there; the old folder is left as it was.
+
+### Reporting a problem
+
+Each start writes a session log, and a crash writes a crash report. In the launcher, Diagnostics… saves them in one zip
+with your user name, computer name and home folder removed; attach it to your
+[issue](https://github.com/codingncaffeine/Open-City-Builder/issues). Logs Folder opens the folder they are in:
+
+| System | Logs and crash reports |
+| --- | --- |
+| Linux | `~/.local/state/open-city-builder/` |
+| Windows | `%LOCALAPPDATA%\Open City Builder\` |
+
+## Building from source (Linux)
 
 Needs clang with libc++, SDL3, libepoxy, FreeType, libpng, libjpeg-turbo and libmpg123. FFmpeg is optional (the intro
 movies play when it is installed).

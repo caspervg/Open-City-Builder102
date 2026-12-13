@@ -8,6 +8,10 @@ public sealed class LauncherSettings
 {
     public string? GameFolder { get; set; }
 
+    /// <summary>The save folder the player chose (regions, plug-ins, the game's settings), passed to the game as -UserDir; null =
+    /// the default (Diagnostics.DefaultSaveFolder).</summary>
+    public string? SaveFolder { get; set; }
+
     /// <summary>The newest crash report the launcher has already told the player about (its file name).</summary>
     public string? SeenCrashReport { get; set; }
 

@@ -25,18 +25,26 @@ public static class Diagnostics
         }
     }
 
-    /// <summary>The game's user data folder (saves, plug-ins, the configuration log).</summary>
-    static string UserDataFolder
+    /// <summary>The game's default save folder (regions, plug-ins, its settings and configuration log), as the game finds it
+    /// (app/NativeBoot.cpp DocumentsDirectory + "SimCity 4").</summary>
+    public static string DefaultSaveFolder
     {
         get
         {
             if (OperatingSystem.IsWindows())
                 return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "SimCity 4");
+            if (OperatingSystem.IsMacOS())
+                return Path.Combine(Home, "Library", "Application Support", "Open City Builder", "SimCity 4");
             string? data = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
             return Path.Combine(string.IsNullOrEmpty(data) || !Path.IsPathRooted(data) ? Path.Combine(Home, ".local", "share") : data,
                                 "open-city-builder", "SimCity 4");
         }
     }
+
+    /// <summary>The save folder the game uses: the player's choice, else the default.</summary>
+    public static string SaveFolder => LauncherSettings.Load().SaveFolder is { Length: > 0 } chosen ? chosen : DefaultSaveFolder;
+
+    static string UserDataFolder => SaveFolder;
 
     static string Home => Environment.GetEnvironmentVariable("HOME") is { Length: > 0 } home
         ? home : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -118,6 +126,7 @@ public static class Diagnostics
         foreach (string name in new[] { "XDG_SESSION_TYPE", "XDG_CURRENT_DESKTOP", "WAYLAND_DISPLAY", "DISPLAY", "GAMESCOPE_WAYLAND_DISPLAY", "SteamDeck" })
             if (Environment.GetEnvironmentVariable(name) is { Length: > 0 } value) text.AppendLine(name + "=" + value);
         text.AppendLine("game folder: " + (LauncherSettings.Load().GameFolder ?? "(none chosen)"));
+        text.AppendLine("save folder: " + SaveFolder + (LauncherSettings.Load().SaveFolder is null ? " (the default)" : ""));
         text.AppendLine("game: " + GameStarter.GameBinary + (File.Exists(GameStarter.GameBinary) ? "" : " (missing)"));
         return text.ToString();
     }

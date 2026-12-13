@@ -67,6 +67,8 @@ Section "Open City Builder" SecMain
   File "${PAYLOAD}\LICENSE.txt"
   WriteUninstaller "$INSTDIR\uninstall.exe"
   CreateShortcut "$SMPROGRAMS\${APPNAME}.lnk" "$INSTDIR\open-city-builder.exe"
+  ; the launcher's window (game folder, save folder, logs, diagnostics) without starting the game
+  CreateShortcut "$SMPROGRAMS\${APPNAME} Folders.lnk" "$INSTDIR\open-city-builder.exe" "--choose-game"
   WriteRegStr HKCU "${UNINSTKEY}" "DisplayName" "${APPNAME}"
   WriteRegStr HKCU "${UNINSTKEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${UNINSTKEY}" "Publisher" "codingncaffeine"
@@ -85,6 +87,7 @@ Section "Uninstall"
   !insertmacro ProgramFiles Delete
   Delete "$INSTDIR\uninstall.exe"
   Delete "$SMPROGRAMS\${APPNAME}.lnk"
+  Delete "$SMPROGRAMS\${APPNAME} Folders.lnk"
   Delete "$DESKTOP\${APPNAME}.lnk"
   RMDir "$INSTDIR"   ; only when empty: anything else the player put there stays
   DeleteRegKey HKCU "${UNINSTKEY}"

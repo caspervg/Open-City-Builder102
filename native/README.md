@@ -1,7 +1,7 @@
 # Open City Builder: the native build
 
 This folder is the playable native game: a C++20 decompilation of the PC release (version 1.1.641) that builds and
-runs on Linux with SDL3 and OpenGL 3.3. The PC release is the reference for how the game behaves. The project got off
+runs on Linux and Windows with SDL3 and OpenGL 3.3. The PC release is the reference for how the game behaves. The project got off
 the ground with the help of [DeSCAi4](https://github.com/CadenKalez/DeSCAi4) by CadenKalez and contributors (GPLv3);
 their README is kept as [UPSTREAM-README.md](UPSTREAM-README.md). See the [main README](../README.md) for what plays
 today and what is still missing.
