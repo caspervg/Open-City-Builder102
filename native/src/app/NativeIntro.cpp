@@ -17,6 +17,7 @@
 #include "app/NativeAudio.h"
 #include "app/NativeAudioDirector.h"
 
+#include <string>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -155,6 +156,27 @@ private:
         const std::uint32_t stride = frame_->GetColorSurfaceStride();
         const std::size_t row = static_cast<std::size_t>(movie_.Width()) * 4;
         for (int y = 0; y < movie_.Height(); ++y) std::copy_n(movie_.Pixels() + row * static_cast<std::size_t>(y), row, bits + stride * static_cast<std::uint32_t>(y));
+        static const bool debug = std::getenv("SC4_MOVIEDEBUG") != nullptr;   // SC4_MOVIEDEBUG=1: a white 2-pixel frame round the clip
+        if (debug) {   // and the decoded frame 200 of each clip as /tmp/out/movie-<width>.ppm, before the frame lines are drawn
+            static int frames = 0, lastWidth = -1;
+            if (lastWidth != movie_.Width()) { lastWidth = movie_.Width(); frames = 0; }
+            if (++frames == 200) {
+                const std::string path = "/tmp/out/movie-" + std::to_string(movie_.Width()) + ".ppm";
+                if (FILE* f = std::fopen(path.c_str(), "wb")) {
+                    std::fprintf(f, "P6 %d %d 255\n", movie_.Width(), movie_.Height());
+                    for (int i = 0; i < movie_.Width() * movie_.Height(); ++i) {
+                        const std::uint8_t* px = movie_.Pixels() + static_cast<std::size_t>(i) * 4;   // BGRA
+                        const std::uint8_t rgb[3] = {px[2], px[1], px[0]};
+                        std::fwrite(rgb, 1, 3, f);
+                    }
+                    std::fclose(f);
+                }
+            }
+            for (int y = 0; y < movie_.Height(); ++y)
+                for (int x = 0; x < movie_.Width(); ++x)
+                    if (x < 2 || y < 2 || x >= movie_.Width() - 2 || y >= movie_.Height() - 2 || y % 64 == 0)
+                        std::fill_n(bits + stride * static_cast<std::uint32_t>(y) + static_cast<std::size_t>(x) * 4, 4, std::uint8_t(0xff));
+        }
         frame_->Unlock(cIGZBuffer::kLockWrite);
     }
     // The clip's place on the screen (QueueMovie's bounds, aspect kept: see the top).
@@ -175,7 +197,17 @@ private:
         auto* context = static_cast<gz::cIGZDrawContext*>(drawContext_);
         if (!context || !frame_) return;
         const cRZRect source{0, 0, movie_.Width(), movie_.Height()};
-        context->Blt(frame_, source, MovieRect());
+        const cRZRect dest = MovieRect();
+        static const bool debug = std::getenv("SC4_MOVIEDEBUG") != nullptr;
+        if (debug) {
+            static int lastW = -1;
+            if (lastW != movie_.Width()) {
+                lastW = movie_.Width();
+                std::printf("movie: %dx%d clip in a %dx%d window, drawn at %d,%d-%d,%d\n", movie_.Width(), movie_.Height(), GetW(), GetH(), dest.left,
+                            dest.top, dest.right, dest.bottom);
+            }
+        }
+        context->Blt(frame_, source, dest);
     }
 
     Movie movie_;
