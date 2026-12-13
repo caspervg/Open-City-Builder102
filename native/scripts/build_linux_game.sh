@@ -136,11 +136,13 @@ if [ "$MODE" = windows ]; then   # every library static (the image's /opt/deps),
 fi
 $CXX_CMD -stdlib=libc++ $LD $OBJS $OBJ/lua50/liblua50.a ${OCB_LINK_LIBS:-$(pkg-config --libs sdl3 epoxy freetype2 libpng libjpeg libmpg123) $FFMPEG_LIBS} -o $OUT
 echo "built $OUT"
-# The runnable dev build in the project's bin/ folder (gitignored): the executable and its launcher, bin/open-city-builder.
+# The runnable dev build in the project's bin/ folder (gitignored): the game beside the launcher (bin/open-city-builder, copied
+# there by the launcher's Release build), and bin/open-city-builder-dev, which starts the game on a data folder without it.
 if [ "$MODE" = fast ]; then
   mkdir -p ../bin
   cp -f "$OUT" ../bin/sc4_game_linux
-  cp -f scripts/open-city-builder.sh ../bin/open-city-builder
-  chmod +x ../bin/open-city-builder
-  echo "installed ../bin/open-city-builder"
+  cp -f scripts/open-city-builder.sh ../bin/open-city-builder-dev
+  chmod +x ../bin/open-city-builder-dev
+  echo "installed ../bin/open-city-builder-dev"
+  [ -f ../bin/open-city-builder.dll ] || echo "bin/open-city-builder (the launcher): build it with dotnet build -c Release launcher/"
 fi

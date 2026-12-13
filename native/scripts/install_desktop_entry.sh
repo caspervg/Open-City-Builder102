@@ -2,7 +2,7 @@
 # Installs the desktop entry and icons the taskbar needs for the Linux game build. On Wayland a taskbar shows a window's icon
 # by matching its app id (the game sets io.github.codingncaffeine.OpenCityBuilder) to a desktop entry of that name; without the entry it shows a
 # generic icon. Per user, under $XDG_DATA_HOME (default ~/.local/share); rerunning updates the entry in place.
-#   scripts/install_desktop_entry.sh [DATA]   DATA = the PC game folder the entry's launcher passes on (optional)
+#   scripts/install_desktop_entry.sh   the entry starts the dev launcher, bin/open-city-builder
 set -e
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
@@ -17,7 +17,6 @@ if command -v magick >/dev/null; then
   done
 fi
 EXEC="\"$(realpath "$ROOT/../bin")/open-city-builder\""
-[ -n "$1" ] && EXEC="$EXEC \"$(realpath "$1")\""
 cat > "$SHARE/applications/$ID.desktop" <<ENTRY
 [Desktop Entry]
 Type=Application

@@ -24,4 +24,14 @@
   <ItemGroup>
     <AvaloniaResource Include="../art/logo-256.png" Link="Assets/logo-256.png" />
   </ItemGroup>
+  <!-- The Linux dev build: a Release build (no runtime identifier, so not a package's publish) copies the launcher into the
+       project's bin/ folder, beside the game's dev build (native/scripts/build_linux_game.sh puts sc4_game_linux there). -->
+  <Target Name="CopyToDevBin" AfterTargets="Build"
+          Condition="'$(Configuration)' == 'Release' and '$(RuntimeIdentifier)' == '' and $([MSBuild]::IsOSPlatform('Linux'))">
+    <ItemGroup>
+      <DevBinFiles Include="$(OutDir)**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(DevBinFiles)" DestinationFolder="$(MSBuildProjectDirectory)/../bin/%(RecursiveDir)" SkipUnchangedFiles="true" />
+    <Message Importance="high" Text="installed the launcher in $(MSBuildProjectDirectory)/../bin/open-city-builder" />
+  </Target>
 </Project>
