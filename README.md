@@ -3,8 +3,12 @@
 ![Open City Builder](art/banner.jpg)
 
 A decompilation of a classic 2003 city-building game, rebuilt in C++ so it runs natively on Linux at any resolution
-and is easy to mod. Packages for Linux (including the Steam Deck) and Windows are on the
-[Releases](https://github.com/codingncaffeine/Open-City-Builder/releases) page; a Mac build follows.
+and is easy to mod. Packages for Linux (including the Steam Deck), Windows and macOS are on the
+[Releases](https://github.com/codingncaffeine/Open-City-Builder/releases) page. The Mac app is universal: the same app
+runs natively on Apple Silicon (M1 and later) and on Intel Macs, macOS 13 and newer.
+
+The current version, 0.1.0, is a pre-release: expect bugs, and expect things to change between versions, including the
+save folder, the options and the built-in mods. Keep copies of any city you care about.
 
 ## Status
 
@@ -26,24 +30,27 @@ In the city, that covers:
 - the game's own sound engine with the radio, city ambience, placed effects and the audio options
 - the tutorials, cheats, snapshots and their album, and the loading screen
 
-The display runs at any window size and interface scale, windowed, borderless fullscreen or fullscreen.
+The display runs at any window size and interface scale, windowed, borderless fullscreen or fullscreen, on Vulkan or
+OpenGL (macOS: OpenGL), with optional ambient occlusion, sharpening, color grading and bloom in Graphic Options.
 
 ## Mods
 
 The Mods section of the options turns on changes the retail game never had. Out of the box the game plays as retail.
 
-- Built-in mods, among them 512x512 cities (with combining and splitting large region tiles), auto save, and growth,
-  demand and workforce rules in the spirit of the Colossus Addon Mod.
+- Built-in mods, among them 512x512 cities (with combining and splitting large region tiles) and growth, demand and
+  workforce rules in the spirit of the Colossus Addon Mod. Auto Save, in Play Options, saves into files of its own and
+  never over your own save.
 - The Network Addon Mod (version 50) installs from its own installer and plays as on Windows: what its NAM.dll adds is
   written natively.
 - A player's own Colossus Addon Mod install works: SC4SIM.dll and the other DLLs it needs are written natively.
-- Plug-in folders load as in the PC release, including loose advisor scripts.
+- Plug-in folders load as in the PC release, including loose advisor scripts. On Windows that is the PC release's own
+  `Documents\SimCity 4\Plugins`; the folders on each system are on the
+  [Modding](https://github.com/codingncaffeine/Open-City-Builder/wiki/Modding) page.
 
 ## Not done yet
 
-- The Mac build.
 - Replacing or adding buildings, props and textures from a model, a picture and a short text file.
-- A Vulkan renderer, and the simulation on its own thread.
+- The simulation on its own thread.
 - A web build.
 
 ## You need your own copy
@@ -55,7 +62,9 @@ reads that copy's data folder and never changes it. Nothing from that copy may e
 ## Installing
 
 Download a package from the [Releases](https://github.com/codingncaffeine/Open-City-Builder/releases) page. Every
-package is 64-bit and needs a graphics driver with OpenGL 3.3.
+package is 64-bit and needs a graphics driver with Vulkan 1.1 or OpenGL 3.3. The
+[Playing the Game](https://github.com/codingncaffeine/Open-City-Builder/wiki/Playing-the-Game) page has the details,
+the Steam Deck included.
 
 | System | Package | How |
 | --- | --- | --- |
@@ -65,16 +74,19 @@ package is 64-bit and needs a graphics driver with OpenGL 3.3.
 | Any Linux, by hand | `open-city-builder-VERSION-linux-x64.tar.gz` | Extract it and run `open-city-builder` from its folder. |
 | Windows 10 and 11 | `open-city-builder-VERSION-windows-x64-setup.exe` | Run it. It installs for your user only and needs no administrator rights. |
 | Windows, no installer | `open-city-builder-VERSION-windows-x64.zip` | Extract it and run `open-city-builder.exe`. |
+| macOS 13 and newer (Apple Silicon and Intel) | `open-city-builder-VERSION-macos-universal.dmg` | Open it and drag Open City Builder into your Applications folder. It is not notarized: the first time, Control-click it and choose Open. |
 
 ### First start
 
 Open City Builder starts with a small launcher that looks for your copy of the game: Steam libraries, Wine and Proton
-prefixes (Lutris, Heroic, Bottles, PlayOnLinux) and, on Windows, the GOG and Steam install entries. Pick your copy, or
+prefixes (Lutris, Heroic, Bottles, PlayOnLinux), on macOS CrossOver and Whisky bottles, and on Windows the GOG and
+Steam install entries. Pick your copy, or
 use Browse… to point at the game's install folder (the one holding its `.dat` files and the `Apps` folder), then Play.
 The launcher remembers the choice and starts the game straight away from then on.
 
 To change the game folder or the save folder later, open the launcher window: the "Game and Save Folders" action of the
-desktop entry on Linux, the "Open City Builder Folders" Start menu entry on Windows, or `open-city-builder --choose-game`.
+desktop entry on Linux, the "Open City Builder Folders" Start menu entry on Windows, `open-city-builder --choose-game`,
+or on macOS `open -a "Open City Builder" --args --choose-game` in Terminal.
 
 ### Where your cities are kept
 
@@ -82,6 +94,11 @@ desktop entry on Linux, the "Open City Builder Folders" Start menu entry on Wind
 | --- | --- |
 | Linux | `~/.local/share/open-city-builder/SimCity 4/` |
 | Windows | `Documents\SimCity 4\`, the folder the PC release uses, so its regions and cities show up as they are |
+| macOS | `~/Library/Application Support/Open City Builder/SimCity 4/` |
+
+Autosaves go into an `Autosaves` folder inside the save folder; Autosaves… in the launcher puts one back. Every file's
+place on each system is listed under
+[Where your files are](https://github.com/codingncaffeine/Open-City-Builder/wiki/Playing-the-Game#where-your-files-are).
 
 Change… in the launcher's Saves row picks another folder, and Default goes back. When the new folder is empty, the
 launcher offers to copy your regions, plug-ins and settings there; the old folder is left as it was.
@@ -96,11 +113,12 @@ with your user name, computer name and home folder removed; attach it to your
 | --- | --- |
 | Linux | `~/.local/state/open-city-builder/` |
 | Windows | `%LOCALAPPDATA%\Open City Builder\` |
+| macOS | `~/Library/Logs/Open City Builder/` |
 
 ## Building from source (Linux)
 
-Needs clang with libc++, SDL3, libepoxy, FreeType, libpng, libjpeg-turbo and libmpg123. FFmpeg is optional (the intro
-movies play when it is installed).
+Needs clang with libc++, SDL3, libepoxy, FreeType, libpng, libjpeg-turbo, libmpg123, the Vulkan headers and glslang
+(for the Vulkan renderer's shaders). FFmpeg is optional (the intro movies play when it is installed).
 
 ```bash
 native/scripts/build_linux_game.sh          # incremental; installs bin/open-city-builder
