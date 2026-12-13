@@ -8,6 +8,7 @@
 # ranked by 5 x (Windows values the port has nowhere) + (ones only in another port file) + port-only / 2. Read by hand,
 # top first.
 #   python3 -I tools/names/compare.py [out dir, default scratch/win-compare]
+# OCB_COMPARE_PAIRS=FILE compares only the pairs of FILE (port-windows.tsv's columns: file, line, name, windows; phase 22).
 # Writes report.tsv (score, port file:line, name, windows, windows-only, port-only) and prints the top 40.
 import collections
 import math
@@ -259,7 +260,7 @@ def same_stem(path):
 
 rows = []
 seen = set()
-for line in open(os.path.join(N, 'port-windows.tsv'), encoding='utf-8', errors='replace'):
+for line in open(os.environ.get('OCB_COMPARE_PAIRS') or os.path.join(N, 'port-windows.tsv'), encoding='utf-8', errors='replace'):
     c = line.rstrip('\n').split('\t')
     if c[0] == 'file' or len(c) < 4 or not c[3]:
         continue

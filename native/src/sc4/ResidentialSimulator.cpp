@@ -1820,8 +1820,8 @@ void ReadDepartment(cIGZIStream& stream, DepartmentData& d, cRetainedReference* 
     std::int32_t start = 0;
     stream.GetSint32(start);
     d.strikeStartDay = static_cast<std::uint32_t>(start);
-    refs[0].Read(stream);
-    refs[1].Read(stream);
+    refs[0].Read(stream, kGZIID_cISC4DepartmentBudget);   // Windows 0x006f7ba0 reads both as department budgets
+    refs[1].Read(stream, kGZIID_cISC4DepartmentBudget);
     pct(d.initialFunding, version < 5);
     stream.GetFloat32(d.value94);
     stream.GetUint32(d.messageId);

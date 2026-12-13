@@ -14,12 +14,20 @@ namespace sc4 {
 
 class cRetainedReference {
 public:
-    // SC4ReadGZSerializable(stream, cIGZUnknown, ...): the id (and class id) are consumed; a null reference keeps nothing
-    bool Read(cIGZIStream& stream) {
+    // SC4ReadGZSerializable(stream, cIGZUnknown, ...): the id (and class id) are consumed; a null reference keeps nothing.
+    // iid: the interface the original asks the read for; an object without it reads as null there, so it is dropped.
+    bool Read(cIGZIStream& stream, std::uint32_t iid = 1) {
         void* raw = nullptr;
         const bool ok = SC4ReadGZSerializable(stream, 1, &raw, false);
         object_ = static_cast<cIGZUnknown*>(raw);
         if (raw) static_cast<cIGZUnknown*>(raw)->Release();   // the read's own reference (object_ holds one)
+        if (raw && iid != 1) {
+            void* typed = nullptr;
+            if (static_cast<cIGZUnknown*>(raw)->QueryInterface(iid, &typed) && typed)
+                static_cast<cIGZUnknown*>(typed)->Release();
+            else
+                object_ = cRZAutoRefCount<cIGZUnknown>();
+        }
         return ok;
     }
     bool Write(cIGZOStream& stream) const { return SC4WriteGZSerializable(stream, object_.get()); }

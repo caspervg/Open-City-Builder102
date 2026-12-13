@@ -5,8 +5,8 @@
 # reference-build name. A Mac i386 address in a comment next to the definition ("i386 0x0033...", "(i386 0033...)")
 # joins by address first; otherwise the name joins when it names one Windows function (overloads: by argument count).
 #   python3 -I tools/names/port_windows.py [out.tsv, default re/names/port-windows.tsv]
-# Output columns: file, line, name, windows address, map method, mac i386 address, join (addr / name / argc / ambiguous /
-# none). Prints the coverage per source directory. Local data (re/ is never committed).
+# Output columns: file, line, name, windows address, map method, mac i386 address, join (addr / name / argc / types /
+# ambiguous / none). types: overloads with the same count told apart by their parameter types (type_keys). Prints the coverage per source directory. Local data (re/ is never committed).
 import collections
 import os
 import re
@@ -47,6 +47,36 @@ def plain(name):
         if name.startswith(ns):
             name = name[len(ns):]
     return re.sub(r'<[^<>]*>', '', name)
+
+
+INTS = {'unsigned long': 'u', 'unsigned int': 'u', 'unsigned': 'u', 'uint32_t': 'u', 'DWORD': 'u', 'long': 'i', 'int': 'i',
+        'int32_t': 'i', 'signed long': 'i', 'unsigned short': 'u16', 'uint16_t': 'u16', 'short': 'i16', 'int16_t': 'i16',
+        'unsigned char': 'u8', 'uint8_t': 'u8', 'char': 'c', 'signed char': 'i8', 'int8_t': 'i8', 'bool': 'b', 'float': 'f',
+        'double': 'd', 'unsigned long long': 'u64', 'uint64_t': 'u64', 'long long': 'i64', 'int64_t': 'i64'}
+
+
+def type_keys(params):
+    """per parameter a coarse type: integer kinds by width and sign, otherwise the last type word plus its * / &
+    (names, const, namespaces, template arguments and defaults dropped); None when a parameter cannot be read"""
+    params = re.sub(r'<[^<>]*>', '', re.sub(r'<[^<>]*>', '', params.strip()))
+    if params in ('', 'void'):
+        return ()
+    out = []
+    for p in params.split(','):
+        p = p.split('=')[0].strip()
+        p = re.sub(r'\b(const|volatile|struct|class|enum)\b', ' ', p)
+        p = re.sub(r'\b\w+::', '', p)
+        ptr = ''.join(ch for ch in p if ch in '*&').replace('&', '')
+        words = re.findall(r'[A-Za-z_]\w*', p)
+        if not words:
+            return None
+        if len(words) > 1 and ' '.join(words) not in INTS and ' '.join(words[:-1]) in INTS:
+            words = words[:-1]                       # the parameter's name
+        elif len(words) > 1 and ' '.join(words) not in INTS:
+            words = words[:-1] if words[-1] not in INTS else words
+        t = ' '.join(words)
+        out.append(INTS.get(t, words[-1] if t not in INTS else t) + ptr)
+    return tuple(out)
 
 
 # the name map: reference name -> [(windows, method, mac, argc)]
@@ -116,9 +146,17 @@ for dirpath, _, files in os.walk(SRC):
                     how = 'name'
                 elif cands:
                     same = [c for c in cands if c[3] == argc(params)]
+                    mine = type_keys(params)
+                    typed = [c for c in same if mine is not None and type_keys(c[4]) == mine]
+                    if any(c[1] == 's' for c in cands):
+                        typed = []   # names from vtable slot order: MSVC lays overloaded virtuals out in another order
+                        #              than the reference build, so these names can be swapped within the group
                     if len(same) == 1:
                         win, method, mac, _, mparams = same[0]
                         how = 'argc'
+                    elif len(typed) == 1:
+                        win, method, mac, _, mparams = typed[0]
+                        how = 'types'
                     else:
                         how = 'ambiguous'
             rel = os.path.relpath(path, ROOT)
@@ -173,9 +211,17 @@ for dirpath, _, files in os.walk(SRC):
                     how = 'name'
                 elif cands:
                     same = [c for c in cands if c[3] == argc(fm.group(2))]
+                    mine = type_keys(params)
+                    typed = [c for c in same if mine is not None and type_keys(c[4]) == mine]
+                    if any(c[1] == 's' for c in cands):
+                        typed = []   # names from vtable slot order: MSVC lays overloaded virtuals out in another order
+                        #              than the reference build, so these names can be swapped within the group
                     if len(same) == 1:
                         win, method, mac, _, mparams = same[0]
                         how = 'argc'
+                    elif len(typed) == 1:
+                        win, method, mac, _, mparams = typed[0]
+                        how = 'types'
                     else:
                         how = 'ambiguous'
                 rows.append((os.path.relpath(path, ROOT), i + 1, name, win, method, mac, how, (fm.group(2), mparams)))
