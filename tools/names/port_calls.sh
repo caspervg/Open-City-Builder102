@@ -7,6 +7,7 @@ set -u
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 WORK="${1:-$ROOT/scratch/port-calls}"
 mkdir -p "$WORK"
+WORK="$(cd "$WORK" && pwd)"   # the parses run from native/: a relative WORK would point elsewhere
 rm -f "$WORK"/*.calls "$WORK"/*.err
 cd "$ROOT/native" || exit 1
 . scripts/warning_flags.sh
@@ -22,6 +23,10 @@ grep -v '^#' scripts/linux_game_link_list.txt | xargs -r -P "$JOBS" -n 1 sh -c '
   o="$WORK/$(echo "$0" | tr "/" "_")"
   python3 -I "$ROOT/tools/names/port_calls.py" --one "$0" "$o.calls" $CF 2>"$o.err"
   [ -s "$o.err" ] || rm -f "$o.err"'
+if ! ls "$WORK"/*.calls >/dev/null 2>&1; then
+  echo "no source parsed; re/names/port-calls.tsv left as it was" >&2
+  exit 1
+fi
 bad=$(ls "$WORK"/*.err 2>/dev/null | wc -l)
 echo "sources with parse errors: $bad"
 python3 -I "$ROOT/tools/names/port_calls.py" --merge "$WORK" "$ROOT/re/names/port-calls.tsv"
