@@ -10,6 +10,7 @@
 #include <chrono>
 #include <cstdarg>
 #include <cstdio>
+#include <string>
 
 namespace platform {
 
@@ -47,7 +48,11 @@ inline void Breadcrumb(const char* format, ...) {
     va_end(args);
 }
 
-// Installs the handler (Linux game only; app/linux/CrashLog.cpp). Call once, early in main.
+// Installs the handler (app/linux/CrashLog.cpp; Windows: app/win/CrashLog.cpp). Call once, early in main.
 void InstallCrashHandler();
+
+// The folder the crash reports and the session logs go to: ~/.local/state/open-city-builder ($XDG_STATE_HOME), macOS
+// ~/Library/Logs/Open City Builder, Windows %LOCALAPPDATA%\Open City Builder. Empty when there is no home.
+std::string StateDirectoryPath();
 
 }  // namespace platform

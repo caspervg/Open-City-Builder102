@@ -17,6 +17,10 @@
 #include <png.h>
 
 #include <algorithm>
+#include <ctime>
+#if !defined(_WIN32)
+#include <unistd.h>
+#endif
 #include <cctype>
 #include <chrono>
 #include <cmath>
@@ -3836,6 +3840,44 @@ static void LeakCheckAtExit() {
 #endif
 }
 
+// The session log: a player's start (no terminal to print to) writes everything the game prints to
+// <state folder>/logs/session-<date>-<time>.log, the newest 10 kept (the wiki's Playing the Game lists the folder). Started from a
+// terminal, or scripted (the kits keep their own logs), the output stays where it was.
+void OpenSessionLog() {
+#if defined(_WIN32)
+    const bool terminal = _isatty(_fileno(stdout)) != 0;
+#else
+    const bool terminal = isatty(fileno(stdout)) != 0;
+#endif
+    if (terminal || std::getenv("SC4_NOSESSIONLOG")) return;
+    const std::string state = platform::StateDirectoryPath();
+    if (state.empty()) return;
+    std::error_code error;
+    const std::filesystem::path folder = std::filesystem::path(state) / "logs";
+    std::filesystem::create_directories(folder, error);
+    std::vector<std::filesystem::path> old;
+    for (const auto& entry : std::filesystem::directory_iterator(folder, error))
+        if (entry.path().filename().string().rfind("session-", 0) == 0) old.push_back(entry.path());
+    std::sort(old.begin(), old.end());
+    for (std::size_t i = 0; i + 9 < old.size(); ++i) std::filesystem::remove(old[i], error);
+    char stamp[32];
+    const std::time_t now = std::time(nullptr);
+    std::tm local{};
+    localtime_r(&now, &local);
+    std::strftime(stamp, sizeof stamp, "%Y%m%d-%H%M%S", &local);
+    const std::string path = (folder / ("session-" + std::string(stamp) + ".log")).string();
+    if (std::freopen(path.c_str(), "w", stdout)) {
+        std::setvbuf(stdout, nullptr, _IOLBF, 4096);
+#if defined(_WIN32)
+        _dup2(_fileno(stdout), _fileno(stderr));
+#else
+        dup2(fileno(stdout), fileno(stderr));
+#endif
+        std::setvbuf(stderr, nullptr, _IONBF, 0);
+        std::printf("Open City Builder session log, started %s\n", stamp);
+    }
+}
+
 int main(int argc, char** argv) {
 #if defined(_WIN32)
     { WSADATA winsock{}; WSAStartup(MAKEWORD(2, 2), &winsock); }   // the game's socket layer (cRZNetSocket) needs Winsock started
@@ -3870,6 +3912,7 @@ int main(int argc, char** argv) {
     native::SetGameArguments(gameArguments);
     const bool interactive = shot.empty() && scenario.empty();
     gScripted = !interactive;
+    if (interactive) OpenSessionLog();
     gInteractive = interactive;
     // A scenario or a shot starts at the region screen as before unless SC4_INTRO=on asks for the intro.
     if (!interactive && gIntroSwitch.empty()) {

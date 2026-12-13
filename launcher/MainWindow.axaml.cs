@@ -77,4 +77,22 @@ public partial class MainWindow : Window
     }
 
     void OnQuit(object? sender, RoutedEventArgs e) => Close();
+
+    // The folder the game writes its session logs and crash reports to (the game's own StateDirectoryPath), in the file manager.
+    async void OnLogs(object? sender, RoutedEventArgs e)
+    {
+        string folder = LogFolder();
+        Directory.CreateDirectory(folder);
+        if (!await Launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(folder))) Status.Text = "The logs are in " + folder;
+    }
+
+    static string LogFolder()
+    {
+        if (OperatingSystem.IsWindows())
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Open City Builder");
+        string home = Environment.GetEnvironmentVariable("HOME") ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (OperatingSystem.IsMacOS()) return Path.Combine(home, "Library", "Logs", "Open City Builder");
+        string? state = Environment.GetEnvironmentVariable("XDG_STATE_HOME");
+        return Path.Combine(string.IsNullOrEmpty(state) || !Path.IsPathRooted(state) ? Path.Combine(home, ".local", "state") : state, "open-city-builder");
+    }
 }

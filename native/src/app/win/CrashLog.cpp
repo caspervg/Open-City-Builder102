@@ -126,6 +126,12 @@ void PruneOldReports() {
 
 }  // namespace
 
+std::string StateDirectoryPath() {
+    char base[MAX_PATH] = {};
+    const DWORD length = GetEnvironmentVariableA("LOCALAPPDATA", base, MAX_PATH);
+    return (length > 0 && length < MAX_PATH) ? std::string(base) + "\\Open City Builder" : std::string();
+}
+
 void InstallCrashHandler() {
     g_directory = CrashDirectory();
     PruneOldReports();

@@ -237,4 +237,6 @@ void InstallCrashHandler() {
     for (int sig : kSignals) sigaction(sig, &action, nullptr);
 }
 
+std::string StateDirectoryPath() { return StateDirectory(); }
+
 }  // namespace platform
