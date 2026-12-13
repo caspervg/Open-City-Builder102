@@ -93,6 +93,13 @@ for line in open(MAP, encoding='utf-8', errors='replace'):
     by_name[plain(head)].append(entry)
     by_mac[mac.zfill(8).lower()] = entry
 
+# every function some Windows vtable holds (re/map/vtables.tsv: table, ..., slots comma-separated)
+VSLOT = set()
+for line in open(os.path.join(ROOT, 're', 'map', 'vtables.tsv'), encoding='utf-8', errors='replace'):
+    c = line.split()
+    if len(c) > 3:
+        VSLOT.update(x.zfill(8) for x in c[3].split(','))
+
 rows = []
 for dirpath, _, files in os.walk(SRC):
     for f in sorted(files):
@@ -148,9 +155,9 @@ for dirpath, _, files in os.walk(SRC):
                     same = [c for c in cands if c[3] == argc(params)]
                     mine = type_keys(params)
                     typed = [c for c in same if mine is not None and type_keys(c[4]) == mine]
-                    if any(c[1] == 's' for c in cands):
-                        typed = []   # names from vtable slot order: MSVC lays overloaded virtuals out in another order
-                        #              than the reference build, so these names can be swapped within the group
+                    if any(c[1] == 's' or c[0] in VSLOT for c in cands):
+                        typed = []   # overloaded virtuals: MSVC lays them out in the vtable in another order than the
+                        #              reference build, so the map's names can be swapped within the group
                     if len(same) == 1:
                         win, method, mac, _, mparams = same[0]
                         how = 'argc'
@@ -213,9 +220,9 @@ for dirpath, _, files in os.walk(SRC):
                     same = [c for c in cands if c[3] == argc(fm.group(2))]
                     mine = type_keys(params)
                     typed = [c for c in same if mine is not None and type_keys(c[4]) == mine]
-                    if any(c[1] == 's' for c in cands):
-                        typed = []   # names from vtable slot order: MSVC lays overloaded virtuals out in another order
-                        #              than the reference build, so these names can be swapped within the group
+                    if any(c[1] == 's' or c[0] in VSLOT for c in cands):
+                        typed = []   # overloaded virtuals: MSVC lays them out in the vtable in another order than the
+                        #              reference build, so the map's names can be swapped within the group
                     if len(same) == 1:
                         win, method, mac, _, mparams = same[0]
                         how = 'argc'
