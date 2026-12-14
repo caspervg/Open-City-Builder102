@@ -62,6 +62,7 @@ The phases and what each one did are on the wiki's [Roadmap](https://github.com/
 Open City Builder contains no game data, art, sound, text or executable code from the original. To play it you need
 your own legally purchased copy of the game (the PC release, version 1.1.641, the current digital edition). The build
 reads that copy's data folder and never changes it. Nothing from that copy may ever be added to this repository.
+The Mac edition's data is not supported: on a Mac, use the Windows release from Steam or GOG.
 
 ## Installing
 
