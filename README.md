@@ -52,7 +52,6 @@ The Mods section of the options turns on changes the retail game never had. Out 
 - Replacing or adding buildings, props and textures from a model, a picture and a short text file.
 - 1024x1024 cities, as a built-in mod beside the 512x512 one.
 - Free cloud saves, so your regions and cities follow you between computers.
-- The simulation on its own thread.
 - A web build.
 
 The phases and what each one did are on the wiki's [Roadmap](https://github.com/codingncaffeine/Open-City-Builder/wiki/Roadmap) page.
