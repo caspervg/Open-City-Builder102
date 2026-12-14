@@ -96,6 +96,11 @@ cp "$R/LICENSE" "$C/Resources/LICENSE.txt"
 echo "== sign and disk image"
 codesign --force --deep -s - "$APP"
 codesign --verify --deep --strict "$APP"
-hdiutil create -quiet -volname "Open City Builder" -srcfolder "$APP" -ov -format UDZO "$OUT/open-city-builder-$V-macos-universal.dmg"
+# hdiutil fails now and then on CI runners ("Resource busy") with nothing wrong in the app: retried, its errors shown
+for try in 1 2 3 4 5; do
+  hdiutil create -volname "Open City Builder" -srcfolder "$APP" -ov -format UDZO "$OUT/open-city-builder-$V-macos-universal.dmg" && break
+  [ "$try" = 5 ] && { echo "hdiutil create failed 5 times"; exit 1; }
+  echo "hdiutil create failed (try $try of 5), retrying in 10 s"; sleep 10
+done
 ( cd "$OUT" && shasum -a 256 *.dmg > SHA256SUMS )
 ls -la "$OUT"
