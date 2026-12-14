@@ -42,9 +42,9 @@ public:
     }
     bool CopyFromObject(const void* object) override {  // @ 0x100481520
         if (object == nullptr) return false;
-        const auto* other = static_cast<const cGZAnyScalar*>(object);
-        if (other->TypeID() != TypeID()) return false;
-        std::memcpy(payload_, other->payload_, sizeof payload_);
+        const auto* any = static_cast<const cIGZAny*>(object);   // the type is asked of the interface, before any cast
+        if (any->TypeID() != TypeID()) return false;
+        std::memcpy(payload_, static_cast<const cGZAnyScalar*>(any)->payload_, sizeof payload_);
         return true;
     }
     void CopyTo(void* destination) const override {  // @ 0x10047ab50
@@ -106,8 +106,9 @@ public:
     }
     bool CopyFromObject(const void* object) override {
         if (object == nullptr) return false;
-        const auto* other = static_cast<const AnyString*>(object);
-        if (other->TypeID() != TypeID()) return false;
+        const auto* any = static_cast<const cIGZAny*>(object);   // the type is asked of the interface, before any cast
+        if (any->TypeID() != TypeID()) return false;
+        const auto* other = static_cast<const AnyString*>(any);
         Assign(other->string_);
         return true;
     }

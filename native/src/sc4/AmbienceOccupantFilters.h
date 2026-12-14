@@ -8,6 +8,7 @@
 #include <cstdint>
 
 #include "sc4/BuildingOccupant.h"
+#include "sc4audio/AmbienceFilterBase.h"
 
 namespace sc4 {
 
@@ -33,10 +34,8 @@ public:
 IAmbienceWorld* AmbienceWorld();
 void SetAmbienceWorld(IAmbienceWorld* world);
 
-class cIAmbienceOccupantFilter : public cIGZUnknown {
+class cIAmbienceOccupantFilter : public SC4Audio::cIAmbienceFilterBase {   // [3] Init, [4] Shutdown
 public:
-    virtual bool Init() = 0;                                  // [3]
-    virtual bool Shutdown() = 0;                              // [4]
     virtual bool IsTrueOccupant(cISC4Occupant* occupant) = 0; // [5]
 };
 

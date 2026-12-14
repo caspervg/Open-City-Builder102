@@ -54,7 +54,6 @@
 namespace SC4Audio {
 
 constexpr std::uint32_t kGZIID_cISC4AudioAmbienceLayer = 0x4a2835fe;
-constexpr std::uint32_t kGZIID_cIAmbienceFilterBase = 0x4a40074c;
 constexpr std::uint32_t kTuningType = 0x6534284a, kTuningGroup = 0xca25875d;   // layer tuning exemplar key
 constexpr std::uint32_t kClsidFreshPlayerObject = 0x3c1cf59e, kIidFreshPlayerObject = 0xdc1cf595;
 constexpr std::uint32_t kScoreResourceType = 0x2026960b;
@@ -108,13 +107,6 @@ public:
 };
 IAmbienceLayerHost* AmbienceLayerHost();
 void SetAmbienceLayerHost(IAmbienceLayerHost* host);
-
-// Common head of the three filter interfaces (iid 0x4a40074c): Init [3], Shutdown [4].
-class cIAmbienceFilterBase : public cIGZUnknown {
-public:
-    virtual bool Init() = 0;
-    virtual bool Shutdown() = 0;
-};
 
 // tFreshnessScore (list node payload at +0x10, 0x20 bytes)
 struct tFreshnessScore {

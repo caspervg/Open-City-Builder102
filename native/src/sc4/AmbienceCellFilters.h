@@ -41,10 +41,8 @@ public:
 IAmbienceCellWorld* AmbienceCellWorld();
 void SetAmbienceCellWorld(IAmbienceCellWorld* world);
 
-class cIAmbienceCellFilter : public cIGZUnknown {
+class cIAmbienceCellFilter : public SC4Audio::cIAmbienceFilterBase {   // [3] Init, [4] Shutdown
 public:
-    virtual bool Init() = 0;                          // [3]
-    virtual bool Shutdown() = 0;                      // [4]
     virtual bool IsTrueCell(int x, int z) = 0;        // [5]
 };
 

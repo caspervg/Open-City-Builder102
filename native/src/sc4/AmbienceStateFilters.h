@@ -5,6 +5,7 @@
 #include <cstdint>
 
 #include "gz/cIGZUnknown.h"
+#include "sc4audio/AmbienceFilterBase.h"
 
 namespace sc4 {
 
@@ -24,10 +25,8 @@ public:
 IAmbienceStateHost* AmbienceStateHost();
 void SetAmbienceStateHost(IAmbienceStateHost* host);
 
-class cIAmbienceFilter : public cIGZUnknown {
+class cIAmbienceFilter : public SC4Audio::cIAmbienceFilterBase {   // [3] Init, [4] Shutdown
 public:
-    virtual bool Init() = 0;      // [3]
-    virtual bool Shutdown() = 0;  // [4]
     virtual bool IsTrue() = 0;    // [5]
 };
 
