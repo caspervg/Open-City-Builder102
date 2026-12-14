@@ -127,7 +127,7 @@ Needs clang with libc++, SDL3, libepoxy, FreeType, libpng, libjpeg-turbo, libmpg
 ```bash
 # Arch Linux
 sudo pacman -S --needed git clang libc++ pkgconf tinyxxd sdl3 libepoxy freetype2 libpng libjpeg-turbo mpg123 vulkan-headers glslang ffmpeg
-# Debian 13, Ubuntu 25.04 and newer
+# Debian 13, Ubuntu 26.04
 sudo apt install git clang libc++-dev libc++abi-dev pkg-config xxd libsdl3-dev libepoxy-dev libfreetype-dev libpng-dev libjpeg-dev \
   libmpg123-dev libvulkan-dev glslang-tools libavformat-dev libavcodec-dev libswscale-dev libswresample-dev libavutil-dev
 # Fedora
@@ -135,13 +135,15 @@ sudo dnf install git clang libcxx-devel libcxxabi-devel pkgconf-pkg-config xxd S
   libjpeg-turbo-devel mpg123-devel vulkan-headers glslang ffmpeg-free-devel
 ```
 
-Debian 12 and Ubuntu 24.04 have no SDL3 package: install the Debian line without `libsdl3-dev`, then SDL3 from source
-(its [build dependencies](https://github.com/libsdl-org/SDL/blob/main/docs/README-linux.md) and `cmake ninja-build`
-first):
+Debian 12 and Ubuntu 24.04 have no SDL3 package: install the Debian line without `libsdl3-dev`, then SDL3's build
+dependencies and SDL3 from source:
 
 ```bash
+sudo apt install cmake ninja-build libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev \
+  libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev libegl-dev libgl-dev libdrm-dev libgbm-dev \
+  libdbus-1-dev libudev-dev libasound2-dev libpulse-dev libpipewire-0.3-dev
 git clone --depth 1 --branch release-3.2.30 https://github.com/libsdl-org/SDL.git && cd SDL
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build && sudo cmake --install build && sudo ldconfig
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSDL_TESTS=OFF && cmake --build build && sudo cmake --install build && sudo ldconfig
 ```
 
 Then, from the folder you cloned:
