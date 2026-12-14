@@ -114,7 +114,7 @@ bool cSC4TrailerVehicle::DoAnimationTick(std::uint32_t unknown, float millisecon
         cSC4Vehicle* tail = GetTailCar();
         float xyz[3];
         tail->GetPosition(xyz);
-        tailPos_ = cS3DVector3(xyz[0], xyz[1], xyz[2]);
+        tailPos_ = cS3DVector3{xyz[0], xyz[1], xyz[2]};
         ITrafficAutomatonOccupant* occupant = tail->GetNetworkOccupant();
         if (occupant) occupant->AddRef();
         if (tailOccupant_) tailOccupant_->Release();

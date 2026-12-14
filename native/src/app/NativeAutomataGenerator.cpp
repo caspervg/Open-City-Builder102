@@ -220,7 +220,7 @@ private:
         cIGZUnknown* object = city ? city->GetComponent(sc4::CityComponent::TrafficNetwork) : nullptr;
         auto* map = object ? dynamic_cast<sc4::cSC4TrafficNetworkMap*>(object) : nullptr;
         if (!map) return false;
-        cS3DVector3 point(position[0], position[1], position[2]);
+        cS3DVector3 point{position[0], position[1], position[2]};
         if (!map->ConstrainPointToNetworkTile(point, mask)) return false;
         position[0] = point.x;
         position[1] = point.y;

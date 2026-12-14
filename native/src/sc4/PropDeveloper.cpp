@@ -84,8 +84,8 @@ cSC4PropDeveloper::cSC4PropDeveloper() : random_(PropDeveloperSeed()) {
     cursorX_ = 0;
     cursorZ_ = 0;
     step_ = 1;
-    tractRect_ = SC4Rect<int>(static_cast<std::int32_t>(kIntMin), static_cast<std::int32_t>(kIntMin),
-                              static_cast<std::int32_t>(0x7fffffffu), static_cast<std::int32_t>(0x7fffffffu));
+    tractRect_ = SC4Rect<int>{static_cast<std::int32_t>(kIntMin), static_cast<std::int32_t>(kIntMin),
+                              static_cast<std::int32_t>(0x7fffffffu), static_cast<std::int32_t>(0x7fffffffu)};
     requesterCreated_ = false;
     animationIndex_ = 0;
     animationMode_ = 0;
@@ -180,7 +180,7 @@ bool cSC4PropDeveloper::Init() {
         const std::uint32_t cellsZ = static_cast<std::uint32_t>(g_host->City()->CellCountZ());
         std::int32_t maxX = static_cast<std::int32_t>((cellsX >> 3) - 1);
         std::int32_t maxZ = static_cast<std::int32_t>((cellsZ >> 3) - 1);
-        tractRect_ = SC4Rect<int>(0, 0, maxX, maxZ);
+        tractRect_ = SC4Rect<int>{0, 0, maxX, maxZ};
         if ((cellsX >> 3) == 0) {
             tractRect_.x1 = 0;
             maxX = 0;
@@ -363,7 +363,7 @@ bool cSC4PropDeveloper::Read(cIGZIStream& stream) {
     cursorX_ = cursor.x;
     cursorZ_ = cursor.z;
     step_ = static_cast<std::int32_t>(cursor.remaining);
-    tractRect_ = SC4Rect<int>(cursor.rect.left, cursor.rect.top, cursor.rect.right, cursor.rect.bottom);
+    tractRect_ = SC4Rect<int>{cursor.rect.left, cursor.rect.top, cursor.rect.right, cursor.rect.bottom};
     if (std::getenv("SC4_PROPDEVDEBUG"))
         std::fprintf(stderr, "prop developer: read phase %d, walk state %d at %d,%d step %d, tracts %d,%d..%d,%d\n", phase_,
                      cursorState_, cursorX_, cursorZ_, step_, tractRect_.x0, tractRect_.z0, tractRect_.x1, tractRect_.z1);

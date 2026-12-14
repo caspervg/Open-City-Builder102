@@ -208,7 +208,7 @@ public:
         bool placed = false;
         if (control->Init()) {
             SC4Rect<int> rect{};
-            placed = control->PlaceLot(cS3DVector3(position[0], position[1], position[2]), facing, playEffects, rect);
+            placed = control->PlaceLot(cS3DVector3{position[0], position[1], position[2]}, facing, playEffects, rect);
             control->Shutdown();
         }
         control->Release();
@@ -260,7 +260,7 @@ public:
     }
     bool SetViewTarget(const float position[3]) override {
         cSC4CameraControl* camera = CityCamera();
-        return camera && camera->SetViewTargetPosition(cS3DVector3(position[0], position[1], position[2]));
+        return camera && camera->SetViewTargetPosition(cS3DVector3{position[0], position[1], position[2]});
     }
     bool HasTerrain() override { return CityTerrain() != nullptr; }
     float TerrainAltitude(float x, float z) override {

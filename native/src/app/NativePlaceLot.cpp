@@ -852,7 +852,7 @@ void NativePlaceLotAt(const std::string& id, int x, int z, int facing, int x1, i
             for (int cx = x; cx <= lastX; ++cx)
                 for (int f = 0; f < 4; ++f) {
                     const float px = static_cast<float>(cx) * 16.0f + 8.0f, pz = static_cast<float>(cz) * 16.0f + 8.0f;
-                    position = cS3DVector3(px, terrain ? terrain->GetAltitude(px, pz) : 0.0f, pz);
+                    position = cS3DVector3{px, terrain ? terrain->GetAltitude(px, pz) : 0.0f, pz};
                     if (tool->CanPlaceLot(position, f, rect, valid, cost, code, error)) {
                         std::printf("placelot %08x fits at %d,%d facing %d rect %d,%d..%d,%d\n", lot, cx, cz, f, rect.x0, rect.z0, rect.x1, rect.z1);
                         ++listed;
@@ -865,7 +865,7 @@ void NativePlaceLotAt(const std::string& id, int x, int z, int facing, int x1, i
     }
     if (facing == -3) {   // preview only: the tool's own preview at the cell (facing 0), the tool stays current for a picture
         const float px = static_cast<float>(x) * 16.0f + 8.0f, pz = static_cast<float>(z) * 16.0f + 8.0f;
-        position = cS3DVector3(px, terrain ? terrain->GetAltitude(px, pz) : 0.0f, pz);
+        position = cS3DVector3{px, terrain ? terrain->GetAltitude(px, pz) : 0.0f, pz};
         tool->GetBuildingPreviewModel();
         tool->SetVisualUserFeedback(true, false, position);
         std::printf("placelot %08x preview at %d,%d: %zu lot props\n", lot, x, z, tool->PreviewProps().size());
@@ -876,7 +876,7 @@ void NativePlaceLotAt(const std::string& id, int x, int z, int facing, int x1, i
         for (int cx = x; cx <= lastX && !can; ++cx)
             for (int f = facing < 0 ? 0 : facing; f <= (facing < 0 ? 3 : facing) && !can; ++f) {
                 const float px = static_cast<float>(cx) * 16.0f + 8.0f, pz = static_cast<float>(cz) * 16.0f + 8.0f;
-                position = cS3DVector3(px, terrain ? terrain->GetAltitude(px, pz) : 0.0f, pz);
+                position = cS3DVector3{px, terrain ? terrain->GetAltitude(px, pz) : 0.0f, pz};
                 can = tool->CanPlaceLot(position, f, rect, valid, cost, code, error);
                 if (can) { x = cx; z = cz; facing = f; }
             }

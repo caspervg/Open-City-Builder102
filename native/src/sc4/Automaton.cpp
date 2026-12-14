@@ -1612,8 +1612,8 @@ bool cSC4Automaton::HandleEnterState(tAutomataState* state) {
             drive->value38 = 0.0f;
             drive->value3c = 0.0f;
             drive->steer48 = orientation_;
-            drive->drivePos54 = cS3DVector3(position_.x - orientation_.x * radius_ * 0.5f, position_.y - orientation_.y * radius_ * 0.5f,
-                                            position_.z - orientation_.z * radius_ * 0.5f);
+            drive->drivePos54 = cS3DVector3{position_.x - orientation_.x * radius_ * 0.5f, position_.y - orientation_.y * radius_ * 0.5f,
+                                            position_.z - orientation_.z * radius_ * 0.5f};
             drive->driveDir60 = drive->steer48;
             drive->steering6c = 0.0f;
             drive->damage70 = 0;

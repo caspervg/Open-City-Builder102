@@ -2526,7 +2526,7 @@ void cSC4View3DWin::AddGUI() {
                 if (costIndicatorBuffer_) costIndicatorBuffer_->Release();
                 costIndicatorBuffer_ = buffer;
                 buffer->Init(kCostIndicatorBufferW, kCostIndicatorBufferH,
-                             static_cast<cGZBufferColorType>(kCostIndicatorColorType));
+                             cGZBufferColorType{static_cast<std::int32_t>(kCostIndicatorColorType)});
                 const cRZRect* area = buffer->GetBufferArea();          // vslot 0x68
                 bmp->SetBMP(buffer);                                    // vslot 0x20
                 if (area) {

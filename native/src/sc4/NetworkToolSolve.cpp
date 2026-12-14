@@ -3389,7 +3389,7 @@ void cSC4NetworkTool::InsertNetworkOccupant(cSC4NetworkCellInfo& cell, const tSo
             std::uint32_t modelId = 0;
             float rotation = 0.0f, supportOffset[3] = {0.0f, 0.0f, 0.0f};
             if (ComputePreBuiltSupportModel(cell, solved, occupant, prebuilt, corners, modelId, rotation, supportOffset))
-                prebuilt->AddSupportModel(modelId, rotation, cS3DVector3(supportOffset[0], supportOffset[1], supportOffset[2]));
+                prebuilt->AddSupportModel(modelId, rotation, cS3DVector3{supportOffset[0], supportOffset[1], supportOffset[2]});
         }
         SetExemplarForOccupant(occupant, solved.pieceType, offset, solved.rotationFlip, group);
     }

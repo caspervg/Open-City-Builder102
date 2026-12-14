@@ -761,7 +761,7 @@ public:
         cSC4PropManager* props = PropManager();
         if (!props) return nullptr;
         cSC4PropOccupant* prop = nullptr;
-        if (!props->CreateGenericProp(cGZPersistResourceKey(0x6534284au, 0xc977c536u, soundId), prop) || !prop) return nullptr;
+        if (!props->CreateGenericProp(cGZPersistResourceKey{0x6534284au, 0xc977c536u, soundId}, prop) || !prop) return nullptr;
         auto* sound = new HomeSound(prop);
         sound->AddRef();
         return sound;

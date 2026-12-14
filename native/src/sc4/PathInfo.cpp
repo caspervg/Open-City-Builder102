@@ -1036,7 +1036,9 @@ cISC4PathInfo* cSC4PathInfo::OffsetAndScissor(float ox, float oy, float oz, cons
         return code;
     };
 
-    for (const auto& [key, source] : paths_) {
+    for (const auto& entry : paths_) {
+        const auto& key = entry.first;      // not a structured binding: the lambda below captures source, which clang < 16 refuses
+        const auto& source = entry.second;
         if (source.points.empty()) continue;
         const std::uint32_t type = (key >> 24) & 0xf;
         const std::uint32_t lane = (key >> 16) & 0xff;
