@@ -1,4 +1,5 @@
 // cRZLanguageManager / cRZLanguageUtility: names and codes, formatting, switching rules.
+#include <clocale>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>

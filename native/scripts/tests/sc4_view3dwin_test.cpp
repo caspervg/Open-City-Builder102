@@ -483,8 +483,8 @@ struct FakeBuffer final : cIGZBuffer {
     const cRZRect* GetBufferArea() const override { return &area; }
     void GetBufferArea(cRZRect& out) const override { out = area; }
     std::uint32_t GetMemoryUsage() const override { return 0; }
-    cGZBufferColorType GetColorType() const override { return static_cast<cGZBufferColorType>(1); }
-    void GetColorType(cGZBufferColorType& out) const override { out = static_cast<cGZBufferColorType>(1); }
+    cGZBufferColorType GetColorType() const override { return cGZBufferColorType{1}; }
+    void GetColorType(cGZBufferColorType& out) const override { out = cGZBufferColorType{1}; }
     std::uint32_t GetBitsPerPixel() const override { return 32; }
     std::uint32_t GetBytesPerPixel() const override { return 4; }
     bool Fill(std::uint32_t, const cRZRect&, const cRZRect*) override { return true; }

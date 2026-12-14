@@ -19,6 +19,17 @@ if [ "$(uname)" = Linux ]; then
   FLAGS+=(-include platform/linux_char_traits.h -Dst_atimespec=st_atim -Dst_mtimespec=st_mtim -Dst_ctimespec=st_ctim
           -D_CS_DARWIN_USER_TEMP_DIR=_CS_PATH)
 fi
+# Older clangs (14 and 19 among them; 22 and later do not) make UndefinedBehaviorSanitizer's vptr check reference the static
+# type's typeinfo: a test that calls through a class whose key function it does not link then cannot link. Those compilers
+# run the tests without the vptr check.
+if [ "$SANITIZE" != thread ]; then
+  probe=$(mktemp -d "${TMPDIR:-/tmp}/vptr-probe.XXXXXX")
+  printf 'struct A { virtual void f(); };\nvoid g(A* a) { a->f(); }\n' > "$probe/p.cpp"
+  if clang++ -std=c++20 -stdlib=libc++ -O1 -fsanitize=$SANITIZE -c "$probe/p.cpp" -o "$probe/p.o" 2>/dev/null && grep -aq _ZTI1A "$probe/p.o"; then
+    FLAGS+=(-fno-sanitize=vptr)
+  fi
+  rm -rf "$probe"
+fi
 JOBS="${JOBS:-$(( ($(nproc 2>/dev/null || sysctl -n hw.ncpu) + 3) / 4 ))}"
 T=scripts/tests; S=src
 # the real Lua 5.0 library and the compiled-in compatibility script, for the tests that run scripts (lua_reallua)

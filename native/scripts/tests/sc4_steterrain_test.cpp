@@ -111,7 +111,7 @@ public:
     bool Shutdown() override { return true; }
     void CreateCommandParameterSet(cIGZCommandParameterSet**) override {}
     bool RegisterCommand(std::uint32_t id, const char* name, const char* help) override {
-        registered.emplace_back(id, name ? name : "", help ? help : "");
+        registered.push_back({id, name ? name : "", help ? help : ""});
         return true;
     }
     bool RegisterCommands(const cGZCommandInfoEntry*, std::uint32_t) override { return true; }

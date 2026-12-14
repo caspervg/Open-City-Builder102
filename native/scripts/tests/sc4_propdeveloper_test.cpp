@@ -1040,14 +1040,14 @@ void TestLotStateAndPower() {
     developer->HandleInsertOccupant(powerProp);
     CHECK(developer->PowerProps().size() == 1);
     fixture.host.power.powered = false;
-    developer->DoPowerChanged(SC4Rect<int>(0, 0, 1, 1));
+    developer->DoPowerChanged(SC4Rect<int>{0, 0, 1, 1});
     CHECK(stateProp->prop.state == 0);   // at night the state follows the grid
     CHECK((powerProp->prop.timerBits & kPropTimerBitPower) == 0);
     fixture.host.power.powered = true;
-    developer->DoPowerChanged(SC4Rect<int>(0, 0, 1, 1));
+    developer->DoPowerChanged(SC4Rect<int>{0, 0, 1, 1});
     CHECK(stateProp->prop.state == 1);
     // Outside the rectangle the power prop keeps its timer.
-    developer->DoPowerChanged(SC4Rect<int>(4, 4, 5, 5));
+    developer->DoPowerChanged(SC4Rect<int>{4, 4, 5, 5});
     CHECK((powerProp->prop.timerBits & kPropTimerBitPower) != 0);
     fixture.host.propManager.rectProps.clear();
     fixture.Drop(developer);

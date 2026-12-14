@@ -78,6 +78,8 @@ int main() {
     CHECK(effect->CheckIfStopped() && !effect->IsStarted());
     effect->Shutdown();
     CHECK(manager.refs == 1);
+    component->Release();                              // the test's own references
+    effect->Release();
     if (failures == 0) std::puts("sc4_visualeffect: all passed");
     return failures ? 1 : 0;
 }
