@@ -4159,7 +4159,18 @@ int main(int argc, char** argv) {
         const gd::RendererFacts facts = vulkanDriver->Facts();
         std::printf("renderer: Vulkan\nvulkan: %s / Vulkan %s\n", facts.card.c_str(), facts.apiVersion.c_str());
     } else {
-        if (!openWindow(SDL_WINDOW_OPENGL)) return startFailed(std::string("The game window could not be opened: ") + SDL_GetError());
+        bool opened = openWindow(SDL_WINDOW_OPENGL);
+        // SDL 3.4.2 (Ubuntu 26.04's) finds no GLX visual on some X servers (Xvfb) that have plenty; fixed in later 3.4 releases.
+        // The same window through EGL works there, so an X11 window that fails is tried once more with EGL.
+        const char* videoDriver = SDL_GetCurrentVideoDriver();
+        if (!opened && videoDriver && std::strcmp(videoDriver, "x11") == 0 && !SDL_GetHintBoolean(SDL_HINT_VIDEO_FORCE_EGL, false)) {
+            std::fprintf(stderr, "SDL window through GLX: %s: trying EGL\n", SDL_GetError());
+            SDL_QuitSubSystem(SDL_INIT_VIDEO);
+            SDL_SetHint(SDL_HINT_VIDEO_FORCE_EGL, "1");
+            if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) return startFailed(std::string("The game window could not be opened: ") + SDL_GetError());
+            opened = openWindow(SDL_WINDOW_OPENGL);
+        }
+        if (!opened) return startFailed(std::string("The game window could not be opened: ") + SDL_GetError());
         context = SDL_GL_CreateContext(gWindow);
         if (!context && softwareWanted) {   // no software rasterizer here: the GPU, and the next save keeps the Hardware choice
             std::fprintf(stderr, "software renderer unavailable (%s): using the GPU\n", SDL_GetError());
