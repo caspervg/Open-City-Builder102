@@ -7,7 +7,7 @@ macOS at any resolution and is easy to mod. Packages for Linux (including the St
 [Releases](https://github.com/codingncaffeine/Open-City-Builder/releases) page. The Mac app is universal: the same app
 runs natively on Apple Silicon (M1 and later) and on Intel Macs, macOS 13 and newer.
 
-The current version, 0.1.0, is a pre-release: expect bugs, and expect things to change between versions, including the
+The current version, 0.1.2, is a pre-release: expect bugs, and expect things to change between versions, including the
 save folder, the options and the built-in mods. Keep copies of any city you care about.
 
 ## Status
@@ -84,9 +84,9 @@ the Steam Deck included.
 ### First start
 
 Open City Builder starts with a small launcher that looks for your copy of the game: Steam libraries, Wine and Proton
-prefixes (Lutris, Heroic, Bottles, PlayOnLinux), on macOS CrossOver and Whisky bottles, and on Windows the GOG and
-Steam install entries. Pick your copy, or
-use Browse… to point at the game's install folder (the one holding its `.dat` files and the `Apps` folder), then Play.
+prefixes (Lutris, Heroic, Bottles, PlayOnLinux), on macOS CrossOver and Whisky bottles, and on Windows the GOG,
+Steam and disc install entries. Pick your copy, or use Browse… to point at the game's install folder (the one holding
+its `.dat` files and the `Apps` folder), then Play.
 The launcher remembers the choice and starts the game straight away from then on.
 
 To change the game folder or the save folder later, open the launcher window: the "Game and Save Folders" action of the
