@@ -1,4 +1,0 @@
-SOURCE src/sc4/AutomataStates.cpp|h
-EVIDENCE test scripts/tests/sc4_automatastates_test.cpp: base record layout/version handling and per-state stream round trips, shutdown behaviour (controller release, sound stop, collide detach)
-0x10010e2e2 tAutomataStateRandomWalk_Write
-0x10010e33a tAutomataStateRandomWalk_Read

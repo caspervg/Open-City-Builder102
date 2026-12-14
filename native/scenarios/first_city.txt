@@ -1,4 +1,4 @@
-# The mission path (WIRE_THE_GAME.md section 1), as far as the game gets today. Each line that fails names the first failing step.
+# The mission path, as far as the game gets today. Each line that fails names the first failing step.
 wait-region 4000
 # park the cursor (at 0,0 the region screen edge-scrolls) and let the map settle before clicking a tile
 move 512 384
