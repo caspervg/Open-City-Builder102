@@ -45,6 +45,14 @@ public:
         std::uint64_t hz = 0;
         std::size_t size = sizeof(hz);
         sysctlbyname("hw.cpufrequency_max", &hz, &size, nullptr, 0);
+        // Apple Silicon has no clock sysctl (hw.cpufrequency_max exists only on Intel Macs): the M1's performance-core clock,
+        // 3.2 GHz, the lowest of every Apple Silicon chip. Without it cpuSpeed read 0 and the Graphics Rules chose "low
+        // computer power" (no cars or pedestrians).
+        if (hz == 0) {
+            int arm64 = 0;
+            std::size_t armSize = sizeof(arm64);
+            if (sysctlbyname("hw.optional.arm64", &arm64, &armSize, nullptr, 0) == 0 && arm64 == 1) hz = 3200000000ull;
+        }
         return hz;
 #elif defined(__linux__)
         // the fastest core's rated maximum (cpufreq, kHz), else the highest current clock /proc/cpuinfo lists (MHz)
