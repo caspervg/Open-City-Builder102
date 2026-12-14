@@ -1097,9 +1097,11 @@ int main() {
         out = nullptr;
         CHECK(sim->QueryInterface(kGZIID_cISC4MySimLink, &out));
         CHECK(out == static_cast<cISC4MySim*>(sim));
+        if (out) sim->Release();   // QueryInterface's reference
         out = nullptr;
         CHECK(sim->QueryInterface(kGZIID_cISC4Advisor, &out));
         CHECK(out == static_cast<cISC4Advisor*>(sim));
+        if (out) sim->Release();
         out = reinterpret_cast<void*>(0x1234);
         CHECK(!sim->QueryInterface(0xdeadbeef, &out));
         CHECK(out == nullptr);
