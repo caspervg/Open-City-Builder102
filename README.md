@@ -122,11 +122,41 @@ with your user name, computer name and home folder removed; attach it to your
 ## Building from source (Linux)
 
 Needs clang with libc++, SDL3, libepoxy, FreeType, libpng, libjpeg-turbo, libmpg123, the Vulkan headers and glslang
-(for the Vulkan renderer's shaders). FFmpeg is optional (the intro movies play when it is installed).
+(for the Vulkan renderer's shaders). FFmpeg is optional (the intro movies play when it is installed). The packages:
 
 ```bash
-native/scripts/build_linux_game.sh          # incremental; installs bin/open-city-builder
-bin/open-city-builder /path/to/game/folder   # the install folder: its .dat files, Fonts/, Regions/ ...
+# Arch Linux
+sudo pacman -S --needed git clang libc++ pkgconf tinyxxd sdl3 libepoxy freetype2 libpng libjpeg-turbo mpg123 vulkan-headers glslang ffmpeg
+# Debian 13, Ubuntu 25.04 and newer
+sudo apt install git clang libc++-dev libc++abi-dev pkg-config xxd libsdl3-dev libepoxy-dev libfreetype-dev libpng-dev libjpeg-dev \
+  libmpg123-dev libvulkan-dev glslang-tools libavformat-dev libavcodec-dev libswscale-dev libswresample-dev libavutil-dev
+# Fedora
+sudo dnf install git clang libcxx-devel libcxxabi-devel pkgconf-pkg-config xxd SDL3-devel libepoxy-devel freetype-devel libpng-devel \
+  libjpeg-turbo-devel mpg123-devel vulkan-headers glslang ffmpeg-free-devel
+```
+
+Debian 12 and Ubuntu 24.04 have no SDL3 package: install the Debian line without `libsdl3-dev`, then SDL3 from source
+(its [build dependencies](https://github.com/libsdl-org/SDL/blob/main/docs/README-linux.md) and `cmake ninja-build`
+first):
+
+```bash
+git clone --depth 1 --branch release-3.2.30 https://github.com/libsdl-org/SDL.git && cd SDL
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build && sudo cmake --install build && sudo ldconfig
+```
+
+Then, from the folder you cloned:
+
+```bash
+native/scripts/build_linux_game.sh                # incremental; installs bin/open-city-builder-dev
+bin/open-city-builder-dev /path/to/game/folder    # the install folder: its .dat files, Fonts/, Regions/ ...
+```
+
+The launcher (`bin/open-city-builder`: it finds your copy of the game, keeps the settings and starts the game) needs the
+.NET 10 SDK:
+
+```bash
+dotnet build -c Release launcher/                 # installs bin/open-city-builder beside the game
+bin/open-city-builder
 ```
 
 ## Documentation

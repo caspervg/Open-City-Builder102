@@ -11,11 +11,11 @@ No game data is included: the game reads your own copy's data folder and never c
 ## Building and running
 
 Needs clang with libc++, SDL3, libepoxy, FreeType, libpng, libjpeg-turbo, libmpg123, the Vulkan headers and glslang;
-FFmpeg is optional (intro movies).
+FFmpeg is optional (intro movies). The package names per distribution are in the [main README](../README.md#building-from-source-linux).
 
 ```bash
-scripts/build_linux_game.sh                  # incremental; installs ../bin/open-city-builder
-../bin/open-city-builder /path/to/game/folder
+scripts/build_linux_game.sh                  # incremental; installs ../bin/open-city-builder-dev
+../bin/open-city-builder-dev /path/to/game/folder
 scripts/run_tests.sh                         # every unit test, about three minutes
 ```
 
