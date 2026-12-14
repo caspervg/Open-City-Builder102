@@ -6,9 +6,7 @@
 #                                            (build/sc4_game_linux_cover; src/platform/FuncCoverage.cpp; tools/names/port_cover.py)
 #   scripts/build_linux_game.sh release      the packaged build (packaging/build-release.sh, in its container): build/sc4_game_linux_release,
 #                                            the same optimization as the dev build (the one every kit runs), libc++ linked statically,
-#                                            the libraries from $OCB_LINK_LIBS (the container's static SDL3 / FFmpeg / libjpeg / libmpg123);
-#                                            OCB_VARIANT=musl: its own objects and output (_musl), built against musl's headers;
-#                                            OCB_RELEASE_LD replaces -static-libstdc++ (musl: -nostdlib++, the archives in the libraries)
+#                                            the libraries from $OCB_LINK_LIBS (the container's static SDL3 / FFmpeg / libjpeg / libmpg123)
 #   OCB_ARCH=arm64|x86_64 scripts/build_linux_game.sh macos
 #                                            the macOS release build of one architecture (packaging/build-macos-release.sh joins them):
 #                                            build/sc4_game_macos_ARCH, for macOS $OCB_MACOS_MIN (13.0) and newer, the libraries static from
@@ -25,7 +23,7 @@ set -e
 cd "$(dirname "$0")/.."
 MODE=${1:-fast}
 if [ "$MODE" = debug ]; then OBJ=build/linux_obj_debug; OUT=build/sc4_game_linux_debug; OPT="-O0 -g -fno-omit-frame-pointer -fsanitize=address -DOCB_THREADCHECK"; LD="-fsanitize=address"
-elif [ "$MODE" = release ]; then OBJ=build/linux_obj_release${OCB_VARIANT:+_$OCB_VARIANT}; OUT=build/sc4_game_linux_release${OCB_VARIANT:+_$OCB_VARIANT}; OPT="-O1 -g"; LD="${OCB_RELEASE_LD:--static-libstdc++} -Wl,--as-needed"
+elif [ "$MODE" = release ]; then OBJ=build/linux_obj_release; OUT=build/sc4_game_linux_release; OPT="-O1 -g"; LD="-static-libstdc++ -Wl,--as-needed"
 elif [ "$MODE" = windows ]; then OBJ=build/win_obj; OUT=build/sc4_game.exe; OPT="-O1 -g"
   LD="-static -Wl,--subsystem,$([ "${WIN_CONSOLE:-0}" = 1 ] && echo console || echo windows)"
 elif [ "$MODE" = cover ]; then OBJ=build/linux_obj_cover; OUT=build/sc4_game_linux_cover; OPT="-O1 -g -finstrument-functions"; LD=""

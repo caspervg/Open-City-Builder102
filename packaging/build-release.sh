@@ -1,8 +1,7 @@
 #!/bin/bash
 # packaging/build-release.sh VERSION: the Linux release artifacts in packaging/out/VERSION/:
 #   open-city-builder-VERSION-linux-x64.tar.gz, open-city-builder_VERSION_amd64.deb, Open_City_Builder-VERSION-x86_64.AppImage
-#   (the Steam Deck artifact: one file, nothing needed from a read-only root), open-city-builder-VERSION-linux-musl-x64.tar.gz
-#   (built in packaging/build-musl.Containerfile), sc4_game_linux-VERSION.debug (symbols)
+#   (the Steam Deck artifact: one file, nothing needed from a read-only root), sc4_game_linux-VERSION.debug (symbols)
 # The game is built in the build image (packaging/build.Containerfile: Ubuntu 22.04, static SDL3 / FFmpeg / libc++), the
 # launcher in the .NET 10 SDK image (mcr.microsoft.com/dotnet/sdk:10.0) as a self-contained single file. CPUS (default 24-31) pins both builds.
 # Job counts are fixed (8): rootless podman here cannot pin a container to cores. Needs podman. Restores packages and fetches the image's sources from the network; the builds themselves run offline.
@@ -97,26 +96,6 @@ Description: City building on Linux, on your own copy of the game
 CONTROL
 dpkg-deb --root-owner-group --build "$D" "$OUT/open-city-builder_${V}_amd64.deb" > /dev/null
 rm -rf "$D" "$OUT/launcher"
-if [ "${SKIP_MUSL:-0}" != 1 ]; then
-echo "== musl"
-MIMAGE=ocb-build-musl:3.22
-taskset -c "$CPUS" nice -n 10 podman build -q -t $MIMAGE -f "$P/build-musl.Containerfile" "$P" > /dev/null
-taskset -c "$CPUS" nice -n 10 podman run --rm --network none -e OCB_VERSION="$V" -e OCB_BUILD_ID="$BID" -v "$R:/w" -w /w/native $MIMAGE bash -c '
-  set -e
-  LIBS="$(pkg-config --static --libs sdl3) $(pkg-config --static --libs libavformat libavcodec libswscale libswresample libavutil)"
-  LIBS="$LIBS -L/opt/deps/lib -Wl,-Bstatic -ljpeg -lmpg123 -Wl,-Bdynamic -lm $(pkg-config --libs epoxy freetype2 libpng zlib)"
-  # Alpine: -static-libstdc++ takes libc++.a without libc++abi.a, so both are named after the objects (unwinding: libgcc_s)
-  LIBS="$LIBS -Wl,-Bstatic -lc++ -lc++abi -Wl,-Bdynamic -lgcc_s"
-  OCB_VARIANT=musl OCB_RELEASE_LD=-nostdlib++ JOBS='"$NCPU"' WERROR=1 OCB_LINK_LIBS="$LIBS" bash scripts/build_linux_game.sh release
-  objcopy --strip-debug --strip-unneeded build/sc4_game_linux_release_musl build/sc4_game_linux_release_musl.stripped'
-MSTAGE="$OUT/stage-musl/open-city-builder"; mkdir -p "$MSTAGE"
-publish_launcher linux-musl-x64 "launcher-musl"
-cp "$OUT/launcher-musl/open-city-builder" "$OUT/launcher-musl/"*.so "$MSTAGE/"
-install -m 755 "$R/native/build/sc4_game_linux_release_musl.stripped" "$MSTAGE/sc4_game_linux"
-for f in "$ID.desktop" "$ID.png" LICENSE; do cp "$STAGE/$f" "$MSTAGE/"; done
-tar -C "$OUT/stage-musl" --owner=0 --group=0 -czf "$OUT/open-city-builder-$V-linux-musl-x64.tar.gz" open-city-builder
-rm -rf "$OUT/launcher-musl"
-fi
 
 ( cd "$OUT" && sha256sum *.tar.gz *.deb *.AppImage > SHA256SUMS )
 ls -la "$OUT"
