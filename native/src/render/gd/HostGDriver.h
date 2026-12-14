@@ -39,6 +39,9 @@ public:
     // `w` x `h`, all in window pixels; `windowWidth` x `windowHeight` = the window's pixel size), black around it. The OpenGL
     // driver draws into the default framebuffer and the caller swaps; the Vulkan driver presents to its swapchain itself.
     virtual void PresentFrame(int x, int y, int w, int h, int windowWidth, int windowHeight) = 0;
+    // The caller swapped the window (OpenGL): the driver binds its frame target again. PresentFrame leaves the default
+    // framebuffer bound, so the swap sees the window's own framebuffer.
+    virtual void FrameSwapped() {}
     // The frame target's pixels, top-left origin, B, G, R, A bytes.
     virtual bool ReadBack(std::vector<std::uint8_t>& bgra, std::uint32_t& width, std::uint32_t& height) = 0;
     virtual IBackingStore* BackingStore() = 0;

@@ -1304,7 +1304,14 @@ void cGLGDriver::PresentFrame(int x, int y, int width, int height, int, int wind
     glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_TRUE);
     glClear(GL_COLOR_BUFFER_BIT);
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-    glBindFramebuffer(GL_FRAMEBUFFER, s.frameFbo);
+    // The swap must see the window's framebuffer bound: macOS (OpenGL on Metal, macOS 26 and 27) showed a black window when
+    // the frame target was still bound at the swap. FrameSwapped binds the frame target again.
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+void cGLGDriver::FrameSwapped() {
+    impl_->Dirty();
+    glBindFramebuffer(GL_FRAMEBUFFER, impl_->frameFbo);
 }
 
 RendererFacts cGLGDriver::ContextFacts() {

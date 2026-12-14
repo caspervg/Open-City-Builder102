@@ -1312,7 +1312,10 @@ void Present() {
     const float density = float(pw) / float(std::max(1, ww));   // window points -> pixels
     gDriver->PresentFrame(int(std::lround(p.x * density)), int(std::lround(p.y * density)), int(std::lround(p.w * density)),
                           int(std::lround(p.h * density)), pw, ph);
-    if (gUsingGL) SDL_GL_SwapWindow(gWindow);
+    if (gUsingGL) {
+        SDL_GL_SwapWindow(gWindow);
+        gDriver->FrameSwapped();
+    }
     native::NoteFramePresented();
     PaceFrame();
 }

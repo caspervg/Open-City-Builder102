@@ -28,6 +28,7 @@ public:
     // ---- cHostGDriver ----
     // The default framebuffer is cleared black and the frame blitted into the rectangle; the caller swaps.
     void PresentFrame(int x, int y, int w, int h, int windowWidth, int windowHeight) override;
+    void FrameSwapped() override;
     bool ReadBack(std::vector<std::uint8_t>& bgra, std::uint32_t& width, std::uint32_t& height) override;
     IBackingStore* BackingStore() override;
     std::uint32_t DrawCalls() const override;
