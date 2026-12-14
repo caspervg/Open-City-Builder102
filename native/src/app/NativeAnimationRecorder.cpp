@@ -27,7 +27,7 @@
 #include "sc4/WinResizableOutline.h"
 
 namespace native {
-cGZFont* HtmlFont(const std::string& faces, std::uint32_t size, bool bold, bool italic);   // linux/game_main_linux.cpp
+cGZFont* HtmlFont(const std::string& faces, std::uint32_t size, bool bold, bool italic, std::uint32_t decoration);   // linux/game_main_linux.cpp
 
 namespace {
 using namespace sc4;
@@ -35,7 +35,7 @@ using namespace sc4;
 // RZ::FO() vslot 0x48 FontAcquire(face, type, size, style, reuse): the game font file of that face at that pixel size as a
 // window font (one reference); a face the game data does not have falls back to the default window font style.
 gz::IWinFont* AcquireFont(const char* face, int size) {
-    if (cGZFont* font = HtmlFont(face ? face : "", static_cast<std::uint32_t>(size), false, false))
+    if (cGZFont* font = HtmlFont(face ? face : "", static_cast<std::uint32_t>(size), false, false, 0))
         if (gz::IWinFont* made = gz::MakeWinFont(font)) return made;
     gz::IWinFontSource* fonts = gz::WinFontSource();
     gz::IWinFont* fallback = fonts ? fonts->Font(gz::kWinDefaultFontStyle) : nullptr;

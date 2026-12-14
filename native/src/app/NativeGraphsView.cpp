@@ -23,7 +23,7 @@
 #include "sc4/cSC4City.h"
 
 namespace native {
-cGZFont* HtmlFont(const std::string& faces, std::uint32_t size, bool bold, bool italic);   // linux/game_main_linux.cpp
+cGZFont* HtmlFont(const std::string& faces, std::uint32_t size, bool bold, bool italic, std::uint32_t decoration);   // linux/game_main_linux.cpp
 
 namespace {
 using namespace sc4;
@@ -84,7 +84,7 @@ public:
 class GraphHost final : public gz::IGraphHost {
 public:
     cIGZFont* CreateFont(const char* face, std::uint32_t size) override {   // one reference; the font cache keeps its own
-        cGZFont* font = HtmlFont(face ? face : "", size, false, false);
+        cGZFont* font = HtmlFont(face ? face : "", size, false, false, 0);
         if (font) font->AddRef();
         return font;
     }

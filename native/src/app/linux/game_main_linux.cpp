@@ -52,6 +52,7 @@
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <tuple>
 #include <typeinfo>
 #include <set>
 #include <sstream>
@@ -1905,14 +1906,15 @@ int NativeZoneTypeAt(int x, int z);   // app/NativeDisasters.cpp
 void NativeCityDetailCommand(int preference);   // app/NativeCityDetail.cpp (kit verb `citydetail [N]`)
 
 // The HTML windows' fonts (app/NativeWinHtml.cpp, cIGZFontSys::CreateFont): the game font file of the first listed face
-// that exists, bold / italic preferred, one shared cGZFont per (file, pixel size). Null when no listed face exists.
-cGZFont* HtmlFont(const std::string& faces, std::uint32_t size, bool bold, bool italic) {
+// that exists, bold / italic preferred, one shared cGZFont per (file, pixel size, decoration bits 4 / 8: the glyph cache holds the
+// underline or strike-through). Null when no listed face exists.
+cGZFont* HtmlFont(const std::string& faces, std::uint32_t size, bool bold, bool italic, std::uint32_t decoration) {
     if (!gFontHost || size == 0) return nullptr;
     const std::string path = FindFontFile(faces, bold, italic);
     if (path.empty()) return nullptr;
     // never destroyed: documents still hold their fonts while the process exits
-    static auto& cache = *new std::map<std::pair<std::string, std::uint32_t>, cGZFont*>();
-    cGZFont*& font = cache[{path, size}];
+    static auto& cache = *new std::map<std::tuple<std::string, std::uint32_t, std::uint32_t>, cGZFont*>();
+    cGZFont*& font = cache[{path, size, decoration & 0xc}];
     if (!font) {
         font = MakeFont(path, size);
         if (!font->Init()) std::printf("font: html face %s size %u did not load\n", path.c_str(), size);
@@ -1922,8 +1924,8 @@ cGZFont* HtmlFont(const std::string& faces, std::uint32_t size, bool bold, bool 
 
 // A [Font Styles] entry named as an HTML face (the advisor popups name their system fonts, MessageHeader / MessageBody):
 // the style's own font file, scaling, advance scaling and line spacing at the page's pixel size, one cGZFont per
-// (style, size). Null when no style has that name.
-cGZFont* HtmlStyleFont(const std::string& styleName, std::uint32_t size) {
+// (style, size, decoration bits). Null when no style has that name.
+cGZFont* HtmlStyleFont(const std::string& styleName, std::uint32_t size, std::uint32_t decoration) {
     if (size == 0) return nullptr;
     const std::uint32_t id = gFontSource.StyleId(styleName.c_str());
     gz::IWinFont* style = id && RZ::WCM() ? RZ::WCM()->SystemFont(static_cast<int>(id)) : nullptr;
@@ -1931,8 +1933,8 @@ cGZFont* HtmlStyleFont(const std::string& styleName, std::uint32_t size) {
     if (!source) return nullptr;
     std::string key = styleName;
     for (char& c : key) c = char(std::tolower(static_cast<unsigned char>(c)));
-    static auto& cache = *new std::map<std::pair<std::string, std::uint32_t>, cGZFont*>();
-    cGZFont*& font = cache[{key, size}];
+    static auto& cache = *new std::map<std::tuple<std::string, std::uint32_t, std::uint32_t>, cGZFont*>();
+    cGZFont*& font = cache[{key, size, decoration & 0xc}];
     if (font) return font;
     cRZString path;
     source->GetFilePath(path);

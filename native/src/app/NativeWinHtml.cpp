@@ -43,8 +43,8 @@
 
 namespace native {
 
-cGZFont* HtmlFont(const std::string& faces, std::uint32_t size, bool bold, bool italic);   // linux/game_main_linux.cpp
-cGZFont* HtmlStyleFont(const std::string& styleName, std::uint32_t size);
+cGZFont* HtmlFont(const std::string& faces, std::uint32_t size, bool bold, bool italic, std::uint32_t decoration);   // linux/game_main_linux.cpp
+cGZFont* HtmlStyleFont(const std::string& styleName, std::uint32_t size, std::uint32_t decoration);
 
 namespace {
 
@@ -218,8 +218,11 @@ private:
 
 constexpr std::uint32_t kHtmlBold = 1, kHtmlItalic = 2;   // cHTMLDocument's style bits (the face's own; 4 / 8 are the font's)
 constexpr int kFontEditableStyles = 0x3c;                 // cGZFont::SetStyle
+constexpr std::uint32_t kFontDecorations = 0xc;           // underline (4) / strike-through (8): drawn into the cached glyphs
 
 // One cIGZFont reference per text segment. The cGZFont is shared, so the segment's own style bits are applied before every call.
+// It is shared only by segments with the same decoration: cGZFont caches each glyph by character with its underline or
+// strike-through drawn in, so plain and underlined text need their own fonts (the original's font system made one per style).
 class HtmlFontFace final : public html::IHtmlFont {
 public:
     explicit HtmlFontFace(cGZFont* font) : font_(font) {}
@@ -270,11 +273,12 @@ public:
         // the UI's default family.
         if (face.empty()) face = (kind & 2) ? "Courier New,Arta" : "Arta";
         // A font style's name (the advisor popups' system fonts) brings the style's face and parameters; else a face family.
-        cGZFont* font = native::HtmlStyleFont(face, size);
-        if (!font) font = native::HtmlFont(face, size, (style & kHtmlBold) != 0, (style & kHtmlItalic) != 0);
+        const std::uint32_t decoration = style & kFontDecorations;
+        cGZFont* font = native::HtmlStyleFont(face, size, decoration);
+        if (!font) font = native::HtmlFont(face, size, (style & kHtmlBold) != 0, (style & kHtmlItalic) != 0, decoration);
         // A system face the game does not ship (the documents' default "arial", which Windows finds among its own fonts):
         // the UI's family stands in, as the OS would substitute one. Without it a page in that face had no font at all.
-        if (!font && face != "Arta") font = native::HtmlFont("Arta", size, (style & kHtmlBold) != 0, (style & kHtmlItalic) != 0);
+        if (!font && face != "Arta") font = native::HtmlFont("Arta", size, (style & kHtmlBold) != 0, (style & kHtmlItalic) != 0, decoration);
         if (HtmlDebug()) std::printf("html: font \"%s\" kind %u size %u style %x -> %s\n", faceName.c_str(), kind, size, style, font ? "ok" : "none");
         if (!font) return nullptr;
         auto* out = new HtmlFontFace(font);
