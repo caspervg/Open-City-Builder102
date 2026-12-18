@@ -1,0 +1,7 @@
+__pycache__/
+.venv/
+out/
+*.npz
+*.glb
+*.obj
+*.mtl

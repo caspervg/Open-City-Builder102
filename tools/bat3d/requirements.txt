@@ -1,0 +1,8 @@
+numpy
+scipy
+scikit-image
+pillow
+xatlas
+fast-simplification
+trimesh
+torch          # only for recon.VolumeFit (bat2mesh.py --refine)
