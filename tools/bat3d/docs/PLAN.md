@@ -405,7 +405,7 @@ cd tools/bat3d
 python -m venv .venv && . .venv/bin/activate
 pip install numpy scipy scikit-image pillow torch xatlas fast-simplification trimesh
 python scripts/bat2mesh.py "/path/to/NYBT 41 Park Avenue01.SC4Model" --out out/nybt41 --vs 0.3 --faces 20000 --tex 2048
-python scripts/compare.py  "/path/to/NYBT 41 Park Avenue01.SC4Model" --recon out/nybt41 --albedo --sheet out/nybt41.png --gif out/nybt41.gif
+python scripts/compare.py  "/path/to/NYBT 41 Park Avenue01.SC4Model" --recon out/nybt41 --view-dependent --albedo --sheet out/nybt41.png --gif out/nybt41.gif
 c++ -std=c++20 -I../../native/src scripts/s3d_check.cpp ../../native/src/s3d/S3DModel.cpp -o s3d_check   # parse exports
 ```
 
