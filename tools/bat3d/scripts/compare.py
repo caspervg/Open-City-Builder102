@@ -103,6 +103,42 @@ class ViewDependent:
         return [(1 - w1, self.sets[r0]), (w1, self.sets[(r0 + 1) % 4])]
 
 
+class SplatRow:
+    """Gaussian splats from splat_fit.py. mode "switch" shows the nearest rotation's colours (like the per-rotation
+    textures in the sheet), "blend" cross-fades the two nearest, and "shape" shows the splats' normals under a
+    world-fixed sun (white, no shadows), to expose their geometry. Sun and SH splats need neither switch nor fade."""
+
+    def __init__(self, path, mode="switch"):
+        from bat3d import splat
+        self.splat, self.sp, self.mode = splat, splat.Splats.load(path), mode
+        self.V = self.sp.means.detach().numpy()
+
+    def render(self, camera, bg, ss=2):
+        import torch
+        S, sp = self.splat, self.sp
+        with torch.no_grad():
+            if self.mode in ("blend", "switch"):
+                rgb, _ = S.render_view(sp, camera, sp.colours(camera, blend=self.mode == "blend"), bg, ss)
+                return rgb.numpy()
+            c2 = cam.Camera(camera.R, camera.center, camera.width * ss, camera.height * ss, camera.scale / ss, True)
+            _, acc, _, nrm = S.rasterize(sp, c2, torch.zeros(len(sp), 3), (0.0, 0.0, 0.0), extras=True)
+            n = nrm / nrm.norm(dim=-1, keepdim=True).clamp(min=1e-6)
+            k = 0.45 + 0.75 * (n @ torch.as_tensor(SHAPE_LIGHT, dtype=torch.float32)).clamp(min=0)
+            img = (k * acc)[..., None] + (1 - acc)[..., None] * torch.as_tensor(bg, dtype=torch.float32)
+            return torch.nn.functional.avg_pool2d(img.permute(2, 0, 1)[None], ss)[0].permute(1, 2, 0).numpy()
+
+
+SHAPE_LIGHT = cam.direction(160, 50)
+SPLAT_LABEL = {"rot": "splats, per-rotation colours", "sun": "sun splats, albedo + camera-locked sun",
+               "sh": "SH splats, vanilla 3DGS colour"}
+
+
+def shape_mesh(prefix):
+    """The reconstruction in plain white under the same world-fixed sun as SplatRow's shape mode."""
+    d = np.load(f"{prefix}_mesh.npz")
+    return TexMesh(d["V"], d["F"], d["UV"], np.ones((2, 2, 4), np.float32), lit=True, double_sided=False)
+
+
 class Baseline:
     """The BAT's own LODs, one set per rotation; pick() returns the set a free camera would show."""
 
@@ -128,6 +164,11 @@ def sheet(rows, W, H, angles=ANGLES, night=False, ss=2):
         for ci, (al, az, el) in enumerate(angles):
             c = frame(allm, az, el, W, H)
             txt = (rl + " | " if ci == 0 else "") + al
+            if isinstance(ms, SplatRow):
+                if ms.mode == "switch" and ms.sp.mode == "rot":
+                    txt += f" (col r{nearest_rotation(az)})"
+                tiles.append(label(to8(ms.render(c, bg, ss)), txt, fill=fg))
+                continue
             if isinstance(ms, Baseline):
                 r, meshes = ms.pick(az)
                 txt += f" (LOD r{r})"
@@ -141,9 +182,11 @@ def sheet(rows, W, H, angles=ANGLES, night=False, ss=2):
     return np.concatenate(out_rows, 0)
 
 
-def turntable(base: Baseline, right, W, H, n=32, el=35.0, night=False, vd: ViewDependent | None = None):
+def turntable(base: Baseline, right, W, H, n=32, el=35.0, night=False, vd: ViewDependent | None = None,
+              splats: SplatRow | None = None):
     """Frames of a 360 deg orbit: BAT LOD of the nearest rotation | reconstruction (one texture), or with vd:
-    BAT LOD | reconstruction switching to the nearest rotation's texture | cross-fading the two nearest."""
+    BAT LOD | reconstruction switching to the nearest rotation's texture | cross-fading the two nearest.
+    With splats: BAT LOD | mesh, cross-fade | splats, cross-fade."""
     bg = NIGHT_BG if night else DAY_BG
     fg = (230, 230, 230) if night else (20, 20, 20)
     frames = []
@@ -157,9 +200,13 @@ def turntable(base: Baseline, right, W, H, n=32, el=35.0, night=False, vd: ViewD
             panes.append(label(to8(render(right, c, ss=2, background=bg)), "reconstruction", fill=fg))
         else:
             rv, ms = vd.pick(az)
-            panes.append(label(to8(render(ms, c, ss=2, background=bg)), f"rebuilt, switch (tex r{rv})", fill=fg))
+            if splats is None:
+                panes.append(label(to8(render(ms, c, ss=2, background=bg)), f"rebuilt, switch (tex r{rv})", fill=fg))
             mix = sum(w * render(m, c, ss=2, background=bg) for w, m in vd.blend(az) if w > 1e-3)
-            panes.append(label(to8(mix), "rebuilt, cross-fade", fill=fg))
+            panes.append(label(to8(mix), "mesh, cross-fade" if splats else "rebuilt, cross-fade", fill=fg))
+        if splats is not None:
+            panes.append(label(to8(splats.render(c, bg, 2)), SPLAT_LABEL[splats.sp.mode].split(",")[0]
+                               + (", cross-fade" if splats.sp.mode == "rot" else ""), fill=fg))
         frames.append(Image.fromarray(np.concatenate(panes, 1)))
     return frames
 
@@ -175,6 +222,12 @@ def main(argv=None):
     ap.add_argument("--albedo", action="store_true", help="also show the de-lit albedo under a world-fixed sun")
     ap.add_argument("--view-dependent", action="store_true",
                     help="also show the per-rotation textures (sheet row; turntable panes switch / cross-fade)")
+    ap.add_argument("--splats", action="append", default=[],
+                    help="splat_fit.py output (<out>_splats.npz), repeatable: adds splat rows; the first one also "
+                         "gets a turntable pane")
+    ap.add_argument("--no-single", action="store_true", help="leave out the single-texture reconstruction row")
+    ap.add_argument("--shape", action="store_true",
+                    help="also show the plain shapes (mesh, and splats with --splats) under a world-fixed sun")
     ap.add_argument("--size", type=int, nargs=2, default=(300, 300))
     ap.add_argument("--baseline", choices=("nearest", "fixed"), default="nearest",
                     help="LOD of the nearest rotation per camera (default) or always rotation 0")
@@ -185,18 +238,28 @@ def main(argv=None):
     rows = [("BAT LOD", Baseline(fam, a.night, a.baseline), {})]
     vd = None
     for n, p in zip(names, a.recon):
-        rows.append((n, [recon_mesh(p, a.night)], {}))
+        if not a.no_single:
+            rows.append((n, [recon_mesh(p, a.night)], {}))
         if a.view_dependent:
             vd = vd or ViewDependent(p, a.night)
             rows.append((n + " (per-rotation textures)", ViewDependent(p, a.night), {}))
         if a.albedo and not a.night:
             rows.append((n + " (albedo, relit)", [recon_mesh(p, albedo=True)],
                          dict(light_dir=cam.direction(160, 50), ambient=0.55, sun=0.6)))
+    srs = [SplatRow(f) for f in a.splats]
+    for s in srs:
+        rows.append((SPLAT_LABEL[s.sp.mode], s, {}))
+    if a.shape:
+        for n, p in zip(names, a.recon):
+            rows.append((n + " shape", [shape_mesh(p)], dict(light_dir=SHAPE_LIGHT, shadows=False)))
+        for f, s in zip(a.splats, srs):
+            rows.append((SPLAT_LABEL[s.sp.mode].split(",")[0] + " shape", SplatRow(f, "shape"), {}))
+    sr = SplatRow(a.splats[0], "blend") if a.splats else None
     if a.sheet:
         Image.fromarray(sheet(rows, W, H, night=a.night)).save(a.sheet)
         print("wrote", a.sheet)
     if a.gif and a.recon:
-        frames = turntable(rows[0][1], rows[1][1], W, H, night=a.night, vd=vd)
+        frames = turntable(rows[0][1], rows[1][1], W, H, night=a.night, vd=vd, splats=sr)
         frames[0].save(a.gif, save_all=True, append_images=frames[1:], duration=110, loop=0, optimize=True)
         print("wrote", a.gif)
 

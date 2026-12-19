@@ -139,6 +139,22 @@ sun per image.
 - These are the templates for our de-lighting. gsplat (2409.06765) has an orthographic camera model if a GPU
   tier is wanted.
 
+**Gaussian splatting specifically** (tested on BATs in §5.3):
+
+- 3DGS (2308.04079) itself: sorted, alpha-blended anisotropic Gaussians. Under an orthographic camera the
+  projection of a Gaussian is exact, which makes BATs an easy case for the renderer, not a hard one.
+- Mip-Splatting (2311.16493) filters splats for the pixel size. SC4's zooms span 0.14 to 2.6 m per pixel, 18×,
+  so this matters. 3DGS-MCMC (2404.09591) replaces the densification heuristics with a fixed budget.
+- Few views: FSGS (2312.00451), DNGaussian (2403.06912) and CoR-GS (2405.12110) add monocular depth priors or
+  co-regularisation. GaussianObject (2402.10259) starts from a visual hull, as we do.
+- Surfaces and meshes: SuGaR (2311.12775), 2DGS (2403.17888), Gaussian Opacity Fields (2404.10772), PGSR
+  (2406.06521, with planar priors that suit buildings) and MILo (2506.24096).
+- Hybrids for thin parts: Gaussian Frosting (2403.14554, splats in a shell around a mesh), Textured Gaussians
+  (2411.18625) and BBSplat (2411.08508).
+- Extrapolation: Skyfall-GS (2510.15869, ECCV 2026) fits splats to satellite views and then uses diffusion to
+  repair street-level views that no image saw. It is the generative counterpart for SC4's never-seen low
+  angles, at GPU cost.
+
 **Few-view object reconstruction:**
 
 - GaussianObject (2402.10259) handles 4 views with masks and known poses, using a visual-hull init and
@@ -252,6 +268,103 @@ On obora 1 (0.2 m voxels, 239×82×252, 169k rays, 500 iterations, 7.5 min on 4 
 (0.2 m) cannot hold the 0.14 m texture, so texture aliasing looks like photometric inconsistency. Stage 3 needs
 methods that work at pixel resolution with a strong planar prior (M2 below), or a GPU tier.
 
+### 5.3 Gaussian splatting experiment (orthographic 3DGS on CPU)
+
+**Why splatting suits BATs.**
+
+- Under an orthographic camera a 3D Gaussian projects to an exact 2D Gaussian, because the Jacobian is
+  constant. The BAT cameras therefore need no approximation.
+- The satellite recipe applies directly: EOGS and ShadowGS use one albedo per splat, a known sun per image, and
+  shadow maps rendered from the splats themselves.
+
+**Implementation** (`bat3d/splat.py`, `scripts/splat_fit.py`; PyTorch on the CPU, no custom kernels):
+
+- **Rasterizer.** 8×8 px tiles. Each tile composites its splats front to back in dense tensors, and autograd
+  gives the backward pass. It matches a brute-force per-pixel compositor to 2·10⁻⁷.
+- **Coarse zooms.** Mip-Splatting's 2D filter. Zooms 1–4 are rendered supersampled to about 0.15 m/px and
+  averaged down to the BAT pixel. A first version had neither and capped each tile at 384 splats; it lost up to
+  two thirds of the alpha at the coarse zooms and diverged.
+- **Densification.** 3DGS-MCMC: a fixed budget of 60 000 splats, dead ones relocated, and noise on dying ones.
+- **Initialisation.** Flat splats are sampled on the hull mesh and coloured from its atlases. A quarter are
+  pushed up to 1.5 m inside, so the fit can choose a deeper surface.
+- **Loss.** L1 + 0.2 D-SSIM over a random background colour, plus an alpha L1, for 3000 steps.
+
+| mode | colour of a splat | free camera |
+|---|---|---|
+| `rot` | one RGB per rotation | cross-fade of the two nearest rotations |
+| `sun` | one albedo × (ambient + sun · max(0, n·l_r) · visibility_r), with the known BAT sun of rotation r and visibility from splat shadow maps | a sun that turns with the camera, as in the BAT renderer |
+| `sh` | spherical harmonics (degree 2) of the view direction, as in vanilla 3DGS | SH evaluated for the camera |
+
+**Results on obora 1.** Zoom 5, mean of the four rotations. Fit times are wall clock on 2 of the 4 cores, with
+other fits running at the same time.
+
+| model | IoU | PSNR at the BAT's own views | time |
+|---|---|---|---|
+| mesh, baked per-rotation atlases (§5.1) | 0.955 | 29.7 dB | 38 s, whole pipeline |
+| mesh, the same atlases optimised against the 20 views (control) | 0.955 | 45.6 dB | + 3 min |
+| splats `rot` (59 344) | 0.994 | 35.2 dB | 37 min |
+| splats `sun` (58 202) | 0.994 | 33.1 dB (the mesh's relit albedo: 24.4 dB) | 64 min |
+| splats `sh` (59 948), 2000 steps | 0.993 | 34.0 dB | 45 min |
+
+Hold-out test: rotation 1 is left out, and everything is rebuilt from the other 15 views.
+
+| model | IoU at r1 | PSNR at r1 |
+|---|---|---|
+| mesh, albedo relit with r1's sun | 0.851 | 15.4 dB |
+| splats `sun`, lit with r1's sun | 0.870 | 14.6 dB |
+
+Free-angle renders: `scripts/compare.py --splats`, the same sheet and turntable as §5.1, with a row of plain
+shapes (`--shape`: every model shaded white by its own normals).
+
+What the experiment shows:
+
+- **PSNR at the BAT's own views cannot rank 3D models.** The splats beat the mesh there by 3–6 dB, but simply
+  optimising the mesh's atlases against the same 20 views gains 16 dB and makes the free-angle renders *worse*
+  (speckled texels that are only right from the views they were fitted to). With 4 directions and a few hundred
+  thousand pixels per direction, any model with enough parameters memorises the views. Only held-out views and
+  free-angle renders measure the 3D model.
+- **Away from the BAT views, every splat variant looks worse than the mesh.** At +22.5°, +45°, low and high
+  pitch, `rot` shows coloured speckle, `sh` shows dark blotches and SH ringing (pink and green on the walls at
+  15° pitch, where the degree-2 SH extrapolate), and `sun` shows shadow blotches and needle-like floaters on the
+  ridge and edges. The mesh with per-rotation atlases stays clean, because a surface can only show its texture.
+  This is the known sparse-view failure of 3DGS that FSGS, DNGaussian and CoR-GS try to regularise, and it is
+  worse here because the four directions are 90° apart.
+- **Splatting does not fix the geometry.** The shape rows show the hull's vent ridges unchanged in every
+  variant, now with noisy surfaces. When the views disagree, the cheapest fix for the optimiser is colour: a
+  colour per rotation (`rot`) or a view-dependent colour (`sh`) explains the disagreement, so the positions
+  have no reason to move. Even `sun`, which shares one colour across rotations, keeps the ridges: four
+  directions cannot tell a thin vent from a ridge along the view ray without a surface prior.
+- **The hold-out view is predicted no better than by the mesh.** With rotation 1 left out, the sun splats
+  start at 18.2 dB on it (initialised from the 15-view mesh) and fall steadily while they fit the other
+  rotations: 16.6 dB after 500 steps, 15.5 after 1000, 15.0 after 1500 and 14.6 after 2000. Over the same
+  steps the three training rotations climb from 22.1 to 33.3 dB. The 15-view mesh, relit with r1's sun, scores
+  15.4 dB. The splats' silhouette is slightly better (IoU 0.870 against 0.851) and their colour slightly
+  worse. Both models get the shadowed roof slope right, because both use the known sun. The mesh shows its vent
+  ridges as bright streaks, and the splats break up at the gable and the ridge. Fitting the training views
+  better made the unseen view worse, which is overfitting by definition.
+- **Cost.** 37–64 min of CPU per small barn against 38 s for the whole mesh pipeline. On a GPU (gsplat) a fit
+  of this size takes minutes, so cost alone would not rule splats out.
+- **They cannot be shipped to the original game.** The 3D camera DLL changes the camera, but the game draws
+  only S3D triangle meshes. Open City Builder could add a splat pass, but it targets Vulkan 1.1 and OpenGL 3.3
+  (OpenGL 4.1 at most on macOS). Splats must be sorted back to front whenever the camera moves. GPU viewers sort
+  in compute shaders, which OpenGL 3.3 lacks; WebGL viewers sort on the CPU in a worker thread instead. Splats
+  would also need their own LOD. At zoom 1 the barn covers about 100 pixels, so all 58 000 splats would be
+  sorted and blended into them, about 500 per pixel. Opaque triangles need no sort, and the depth test makes
+  overdraw cheap. Shadows, night lights, picking and depth also come for free with triangles.
+
+**Verdict.** The mesh with per-rotation atlases stays the shipping format. Splats are a good *fitting* tool
+when there are dense views; with 4 directions they need the same priors as any other method. Two parts of the
+experiment are worth keeping:
+
+1. the exact orthographic rasteriser and the camera-locked sun model (`sun` mode), which re-lights consistently
+   at any yaw with no pop;
+2. the hold-out protocol: leave out one rotation, rebuild, and score it. M1 adopts it as the standard test.
+
+A splat fit becomes worth another try inside M2 as a constrained optimiser: surfels (2DGS) or planar splats
+(PGSR) on the M2 planes, with photometric-stereo normals and shadow carving as losses, scored on held-out
+rotations. A GPU tier (M5) could add a diffusion prior for the unseen angles, as Skyfall-GS does for
+satellite views.
+
 ## 6. Getting the models into the game
 
 ### 6.1 The original game with the 3D camera DLL
@@ -293,7 +406,8 @@ Effort is in developer-weeks for one person who knows the codebase.
   through the exact SC4 rig with the BAT sun (`render.py` already has orthographic cameras, the sun and shadow
   maps), and write real LOD + FSH files with the existing writers.
 - Run the pipeline on them and score Chamfer distance, normal consistency, and PSNR/LPIPS from 24 free views.
-- On real BATs, use the zoom 1–3 views (30/35/40°) as held-out checks.
+- On real BATs, hold out the zoom 1–3 views (30/35/40°) or a whole rotation (as in §5.3), rebuild, and score
+  the model on what it did not see. Scores at views a model was fitted to do not count (§5.3).
 - Accept when the harness reproduces this report's numbers and gives a single score per building.
 
 **M2. Geometry v2: a reconstruction algorithm made for BATs (3–4 wk)**
@@ -369,8 +483,11 @@ uncertainty map decides where generative fill (M5) is allowed, and it is shipped
 
 **M5. GPU tier, optional (3–4 wk)**
 
-- For landmarks and organic shapes: gsplat with orthographic 2DGS and an EOGS/ShadowGS-style sun and shadow
-  model, or nvdiffrast/Mitsuba mesh refinement with Large Steps against all 20 views.
+- For landmarks and organic shapes: an orthographic 2DGS fit in gsplat with the sun and shadow model of §5.3
+  (`sun` mode), constrained by the M2 cues, then meshed (2DGS, GOF or MILo extraction) and re-baked. §5.3
+  shows that unconstrained splats overfit the four directions, so a fit must win on held-out rotations, not
+  on its own views. The alternative is nvdiffrast/Mitsuba mesh refinement with Large Steps against all 20
+  views.
 - Generative completion of never-seen parts with TRELLIS.2 (MIT). Align it to the visual hull (yaw in 90°
   steps, scale, translation), carve it with the silhouettes, and re-bake the original pixels on top.
 - Accept: hold-out PSNR above the CPU pipeline on the 10 hardest buildings of the test set.

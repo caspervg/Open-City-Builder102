@@ -5,4 +5,4 @@ pillow
 xatlas
 fast-simplification
 trimesh
-torch          # only for recon.VolumeFit (bat2mesh.py --refine)
+torch          # only for recon.VolumeFit (bat2mesh.py --refine) and splat.py (splat_fit.py)

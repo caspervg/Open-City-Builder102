@@ -102,6 +102,9 @@ def main(argv=None):
     ap.add_argument("--faces", type=int, default=12000, help="target triangle count")
     ap.add_argument("--tex", type=int, default=1024, help="atlas size")
     ap.add_argument("--no-sc4", action="store_true", help="skip the .SC4Model export")
+    ap.add_argument("--hold-out", type=int, choices=range(4), metavar="R",
+                    help="build from the other three rotations only; the report still scores all views, so the "
+                         "views of rotation R measure how well the model predicts a view it never saw")
     a = ap.parse_args(argv)
 
     out = Path(a.out)
@@ -110,9 +113,12 @@ def main(argv=None):
     fam = BatFamily(a.packages, a.instance, a.group)
     views = fam.views()
     print(f"{len(views)} views of family group 0x{fam.group:08x} base 0x{fam.base:08x}")
-    V, F, occ, grid = geometry(views, a.vs, a.refine, tuple(a.iters))
+    train = [v for v in views if v.rotation != a.hold_out]
+    if a.hold_out is not None:
+        print(f"holding out rotation {a.hold_out}: building from {len(train)} views")
+    V, F, occ, grid = geometry(train, a.vs, a.refine, tuple(a.iters))
     V, F = simplify(V, F, a.faces)
-    b = bk.bake(V, F, views, size=a.tex)
+    b = bk.bake(V, F, train, size=a.tex)
     at = b.atlas
     np.savez_compressed(f"{out}_mesh.npz", V=at.V, F=at.F, UV=at.UV, occ=occ, lo=grid.lo, vs=grid.vs)
     Image.fromarray(export._u8(b.colour)).save(f"{out}_day.png")
@@ -132,7 +138,8 @@ def main(argv=None):
         export.save_sc4model(f"{out}.SC4Model", at.V, at.F, at.UV, day, night, fam.base, fam.group)
     rows = fidelity(at, b.colour, views, b.albedo, b.shading, b.rotations)
     report = dict(packages=[str(p) for p in a.packages], group=f"0x{fam.group:08x}", base=f"0x{fam.base:08x}",
-                  voxel=a.vs, refine=a.refine, faces=int(len(at.F)), vertices=int(len(at.V)), atlas=a.tex,
+                  voxel=a.vs, refine=a.refine, hold_out=a.hold_out, faces=int(len(at.F)), vertices=int(len(at.V)),
+                  atlas=a.tex,
                   seconds=round(time.time() - t0, 1), fidelity=rows,
                   shading={k: [round(float(x), 4) for x in v] for k, v in (b.shading or {}).items()})
     Path(f"{out}_report.json").write_text(json.dumps(report, indent=1))
