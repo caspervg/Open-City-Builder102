@@ -8,8 +8,9 @@ renderer. Python, CPU only.
   the literature, PoC results, game integration and milestones.
 - `scripts/bat2mesh.py`: BAT package → `.glb`, `.obj`, True3D `.SC4Model` and a fidelity report.
 - `scripts/compare.py`: the BAT's LOD of the nearest rotation next to the reconstruction from free angles
-  (sheet PNG, turntable GIF, day or night). `--view-dependent` adds the per-rotation textures, switched or
-  cross-faded by yaw. `--splats` adds fitted Gaussian splats, and `--shape` the plain shapes.
+  (sheet PNG, turntable GIF or animated WebP, day or night). `--view-dependent` adds the per-rotation
+  textures, switched or cross-faded by yaw. `--splats` adds fitted Gaussian splats, and `--shape` the plain
+  shapes.
 - `scripts/splat_fit.py`: the Gaussian-splatting experiment (PLAN §5.3). It fits orthographic 3D Gaussians
   to the BAT views on the CPU (`bat3d/splat.py`, PyTorch), starting from a `bat2mesh.py` result. Colours are
   per rotation, lit by the BAT sun from one albedo, or vanilla SH. Writes `.npz`, a standard 3DGS `.ply`, and

@@ -183,10 +183,10 @@ def sheet(rows, W, H, angles=ANGLES, night=False, ss=2):
 
 
 def turntable(base: Baseline, right, W, H, n=32, el=35.0, night=False, vd: ViewDependent | None = None,
-              splats: SplatRow | None = None):
+              splats: SplatRow | None = None, margin=1.08):
     """Frames of a 360 deg orbit: BAT LOD of the nearest rotation | reconstruction (one texture), or with vd:
     BAT LOD | reconstruction switching to the nearest rotation's texture | cross-fading the two nearest.
-    With splats: BAT LOD | mesh, cross-fade | splats, cross-fade."""
+    With splats: BAT LOD | mesh, cross-fade | splats, cross-fade. margin pads the framing of the reconstruction."""
     bg = NIGHT_BG if night else DAY_BG
     fg = (230, 230, 230) if night else (20, 20, 20)
     frames = []
@@ -194,7 +194,7 @@ def turntable(base: Baseline, right, W, H, n=32, el=35.0, night=False, vd: ViewD
         az = 67.5 + 360.0 * k / n
         r, left = base.pick(az)
         ref = right if vd is None else vd.sets[0]
-        c = frame(ref, az, el, W, H)
+        c = frame(ref, az, el, W, H, margin)
         panes = [label(to8(render(left, c, ss=2, background=bg)), f"BAT LOD (rotation {r})", fill=fg)]
         if vd is None:
             panes.append(label(to8(render(right, c, ss=2, background=bg)), "reconstruction", fill=fg))
@@ -217,7 +217,10 @@ def main(argv=None):
     ap.add_argument("--recon", action="append", default=[], help="bat2mesh output prefix (repeatable)")
     ap.add_argument("--names", nargs="*", help="row labels for the reconstructions")
     ap.add_argument("--sheet", help="write the comparison sheet here")
-    ap.add_argument("--gif", help="write a turntable GIF here (BAT LOD vs first reconstruction)")
+    ap.add_argument("--gif", help="write a turntable here (BAT LOD vs first reconstruction): .gif, or .webp for a "
+                                  "smaller animated WebP")
+    ap.add_argument("--margin", type=float, default=1.08,
+                    help="turntable framing: 1 fits the reconstruction exactly; raise it for room around tall LODs")
     ap.add_argument("--night", action="store_true")
     ap.add_argument("--albedo", action="store_true", help="also show the de-lit albedo under a world-fixed sun")
     ap.add_argument("--view-dependent", action="store_true",
@@ -259,8 +262,9 @@ def main(argv=None):
         Image.fromarray(sheet(rows, W, H, night=a.night)).save(a.sheet)
         print("wrote", a.sheet)
     if a.gif and a.recon:
-        frames = turntable(rows[0][1], rows[1][1], W, H, night=a.night, vd=vd, splats=sr)
-        frames[0].save(a.gif, save_all=True, append_images=frames[1:], duration=110, loop=0, optimize=True)
+        frames = turntable(rows[0][1], rows[1][1], W, H, night=a.night, vd=vd, splats=sr, margin=a.margin)
+        fmt = dict(quality=82, method=6) if a.gif.lower().endswith(".webp") else dict(optimize=True)
+        frames[0].save(a.gif, save_all=True, append_images=frames[1:], duration=110, loop=0, **fmt)
         print("wrote", a.gif)
 
 
