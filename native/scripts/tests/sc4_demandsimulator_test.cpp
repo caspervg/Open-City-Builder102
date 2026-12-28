@@ -299,6 +299,11 @@ int main() {
     cSCPropertyHelp::SetPropertyValue(&tuning.holder, kDemandTunePropHistoryDays, std::uint32_t{90});
     std::vector<float> utilization(13, 0.0f);
     utilization[2] = 1.0f;
+    utilization[6] = 2.0f;
+    utilization[0] = 3.0f;
+    utilization[11] = 4.0f;
+    utilization[1] = 5.0f;
+    utilization[7] = 6.0f;
     cSCPropertyHelp::SetPropertyValue(&tuning.holder, kDemandTunePropUtilization, utilization);
     cSCPropertyHelp::SetPropertyValue(&tuning.holder, kDemandTunePropSalaryWeights,
                                       std::vector<std::uint32_t>(12, 100u));
@@ -584,7 +589,7 @@ int main() {
     lotMessage->SetIGZUnknown(nullptr);
 
     // ---- EvaluateConnectionUtilization -------------------------------------------------------------
-    FakeCity cityA, cityB, cityC, cityD, cityE, cityF, cityG;
+    FakeCity cityA, cityB, cityC, cityE, cityF, cityG;
     FakeConnection all1;
     all1.type = 1;
     all1.holder = &tuning.holder;
@@ -599,7 +604,7 @@ int main() {
     addCityConnection(3, cityA);
     addCityConnection(0xc, cityB);
     addCityConnection(8, cityC);
-    addCityConnection(2, cityD);
+    addCityConnection(2, cityA);   // counts although a type 3 connection leads there too
     addCityConnection(0xa, cityE);
     addCityConnection(1, cityF);
     addCityConnection(7, cityG);
@@ -610,11 +615,13 @@ int main() {
     const float old130 = sim->Value130();
     const float old134 = sim->Value134();
     sim->EvaluateConnectionUtilization();
-    // A = {A,B} -> log 2 * 1 * 1.442695 = 1; + 1 * 3 (airport) + 20 * 1 (seaport)
-    CHECK_NEAR(sim->Value130(), 24.0);
+    // log2 of connections plus cities, times the group's weight: types 3 and 12: 1 + 2; 8: 1 + 1; 2: 1 + 1; 10: 1 + 1;
+    // 1: 2 + 2; 7: 1 + 1. Then 1 * 3 (airport) + 20 * 1 (seaport).
+    const double connected = std::log2(3.0) + 2 + 3 + 4 + 2 * 5 + 6 + 23;
+    CHECK(std::fabs(sim->Value130() - connected) < 1e-3);
     // seven connections match the 0x150e type mask (1, 2, 3, 8, 10, 12), each 1000 arrived * 20
     CHECK_NEAR(sim->Value134(), 140002.3f);
-    CHECK_NEAR(sim->GetDemand(0x3800, 0)->QueryNewSupply(), util3800Before + (24.0 - old130));
+    CHECK_NEAR(sim->GetDemand(0x3800, 0)->QueryNewSupply(), util3800Before + (sim->Value130() - old130));
     CHECK_NEAR(sim->GetDemand(0x4800, 0)->QueryNewSupply(), util4800Before + (140002.3f - old134));
 
     // ---- ResetRegionalDemands ----------------------------------------------------------------------

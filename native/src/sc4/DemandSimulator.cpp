@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 #include <set>
 #include <utility>
 
@@ -937,54 +938,46 @@ void cSC4DemandSimulator::EvaluateConnectionUtilization() {
     std::list<IDemandRegionCity*> connectedCities;
     h->ConnectedCities(connectedCities);   // the original asks for the list and drops it
 
-    std::set<const void*> setA;
+    // Each count is the number of connections plus the number of different cities behind them, at least 1.
     std::vector<IDemandConnection*> list;
-    h->ConnectionsOfType(3, list);
-    for (IDemandConnection* connection : list) setA.insert(connection->CityOnOtherSide());
-    h->ConnectionsOfType(0xc, list);
-    for (IDemandConnection* connection : list) setA.insert(connection->CityOnOtherSide());
-
-    auto collect = [&](std::uint32_t type, const std::set<const void*>& excluded) {
-        std::set<const void*> result;
-        std::vector<IDemandConnection*> ofType;
-        h->ConnectionsOfType(type, ofType);
-        for (IDemandConnection* connection : ofType) {
+    auto gather = [&](std::uint32_t type, std::set<const void*>& cities) {
+        list.clear();
+        h->ConnectionsOfType(type, list);
+        for (IDemandConnection* connection : list) cities.insert(connection->CityOnOtherSide());
+        return list.size();
+    };
+    // A city is left out only when every one of the earlier sets has it.
+    auto gatherNew = [&](std::uint32_t type, std::initializer_list<const std::set<const void*>*> earlier, std::set<const void*>& cities) {
+        list.clear();
+        h->ConnectionsOfType(type, list);
+        for (IDemandConnection* connection : list) {
             const void* city = connection->CityOnOtherSide();
-            if (!excluded.count(city)) result.insert(city);
+            if (!std::all_of(earlier.begin(), earlier.end(), [&](const std::set<const void*>* set) { return set->count(city) != 0; }))
+                cities.insert(city);
         }
-        return result;
+        return list.size();
+    };
+    auto count = [](std::size_t connectionCount, const std::set<const void*>& cities) {
+        return static_cast<float>(std::max<std::size_t>(1, connectionCount + cities.size()));
     };
 
-    const std::set<const void*> setB = collect(8, setA);
-    const std::set<const void*> setC = collect(2, [&] {
-        std::set<const void*> merged = setA;
-        merged.insert(setB.begin(), setB.end());
-        return merged;
-    }());
-    const std::set<const void*> excludedD = [&] {
-        std::set<const void*> merged = setA;
-        merged.insert(setB.begin(), setB.end());
-        merged.insert(setC.begin(), setC.end());
-        return merged;
-    }();
-    const std::set<const void*> setD = collect(0xa, excludedD);
+    std::set<const void*> setA, setB, setC, setD, setE, setF;
+    const std::size_t connectionsA = gather(3, setA);
+    gather(0xc, setA);   // its cities count, its connections do not
+    const std::size_t connectionsB = gatherNew(8, {&setA}, setB);
+    const std::size_t connectionsC = gatherNew(2, {&setA, &setB}, setC);
+    const std::size_t connectionsD = gatherNew(0xa, {&setA, &setB, &setC}, setD);
+    const std::size_t connectionsE = gather(1, setE);
+    std::size_t connectionsF = gather(7, setF);
+    gather(0xb, setF);   // as type 0xc above
+    connectionsF += gather(6, setF);
 
-    std::set<const void*> setE;
-    h->ConnectionsOfType(1, list);
-    for (IDemandConnection* connection : list) setE.insert(connection->CityOnOtherSide());
-
-    std::set<const void*> setF;
-    for (std::uint32_t type : {7u, 0xbu, 6u}) {
-        h->ConnectionsOfType(type, list);
-        for (IDemandConnection* connection : list) setF.insert(connection->CityOnOtherSide());
-    }
-
-    const float countA = static_cast<float>(std::max(1, static_cast<int>(setA.size())));
-    const float countB = static_cast<float>(std::max(1, static_cast<int>(setB.size())));
-    const float countC = static_cast<float>(std::max(1, static_cast<int>(setC.size())));
-    const float countD = static_cast<float>(std::max(1, static_cast<int>(setD.size())));
-    const float countE = static_cast<float>(std::max(1, static_cast<int>(setE.size())));
-    const float countF = static_cast<float>(std::max(1, static_cast<int>(setF.size())));
+    const float countA = count(connectionsA, setA);
+    const float countB = count(connectionsB, setB);
+    const float countC = count(connectionsC, setC);
+    const float countD = count(connectionsD, setD);
+    const float countE = count(connectionsE, setE);
+    const float countF = count(connectionsF, setF);
 
     float sum = std::log(countA) * utilizationWeights_[2];
     sum = std::log(countB) * utilizationWeights_[6] + sum;
