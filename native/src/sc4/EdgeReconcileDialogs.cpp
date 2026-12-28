@@ -35,7 +35,15 @@ bool cSTEEdgeReconcileDialog::GZOnButtonActivate(std::uint32_t id) {
 bool cSTEEdgeReconcileDialog::DoDialog(cIGZWin* appWindow, std::uint8_t* preferences, void (*savePreferences)()) {
     if (!appWindow) return false;
     AddRef();
+    // The window that had the keyboard gets it back, unless the dialog's answer closed it.
+    cIGZWinMgr* manager = appWindow->GetWindowManager();
+    cIGZWin* focus = manager ? manager->GZGetFocus() : nullptr;
+    if (focus) focus->AddRef();
     const bool yes = Display(appWindow) == kYes;
+    if (focus) {
+        if (manager->IsWindowValid(focus)) manager->GZSetFocus(focus);
+        focus->Release();
+    }
     if (kind_ == EdgeReconcileDialog::kMismatch && boxSeen_ && preferences) {
         const std::uint8_t before = preferences[kPreferenceCheckEdges];
         preferences[kPreferenceCheckEdges] = boxChecked_ ? 0 : 1;
