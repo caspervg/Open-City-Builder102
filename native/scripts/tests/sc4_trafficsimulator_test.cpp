@@ -38,6 +38,8 @@ struct FakeLot : ITrafficLot {
     void OccupiedRect(SC4RectInt32& out) override { out = rect; }
     void* TrafficSource() override { return this; }
     std::list<cSC4TripData>* TripList(void*) override { return &trips; }
+    void* building = nullptr;
+    void* Building() override { return building; }
     void RefreshTrafficSource(void*) override { ++refreshes; }
 };
 
@@ -172,6 +174,7 @@ struct Host : ITrafficHost {
     const sc4::cISCPropertyHolder* lastHolder = nullptr;
     sc4::cISCPropertyHolder* TransitSwitchProperties(void*) override { return &switchHolder; }
     sc4::cISCPropertyHolder* LotBuildingProperties(ITrafficLot*) override { return lotHasBuilding ? &lotHolder : nullptr; }
+    cIGZUnknown* BuildingObject(void* building) override { return static_cast<cIGZUnknown*>(building); }
     // a subway entrance occupant on the lot (FirstOccupantCellOfType)
     bool entrance = false;
     int entranceX = 0, entranceZ = 0;
@@ -243,6 +246,7 @@ struct Host : ITrafficHost {
         sc4::cISCPropertyHolder* Properties() override { return lot->Properties(); }
         void OccupiedRect(SC4RectInt32& out) override { lot->OccupiedRect(out); }
         void* TrafficSource() override { return lot->TrafficSource(); }
+        void* Building() override { return lot->Building(); }
         std::list<cSC4TripData>* TripList(void* s) override { return lot->TripList(s); }
         void RefreshTrafficSource(void* s) override { lot->RefreshTrafficSource(s); }
     };
@@ -1449,6 +1453,75 @@ int main() {
             CHECK(row.average == 0.75f && row.congested == 3 && row.maxX == 2 && row.maxZ == 5 && row.max == 1.5f && row.records == 9);
             CHECK(loaded.StatRoadPotholes() == 4 && loaded.StatsFreightTripLength() == 200);
             unlink(third.c_str());
+        }
+        {   // a saved transit switch comes back as it was saved, whatever its building's properties say now
+            const std::string file = "/tmp/sc4_traffic_switch_" + std::to_string(getpid()) + ".sc4";
+            auto* building = new sc4::cSC4SimGrid<std::uint8_t>();   // any object a save can hold
+            building->AddRef();
+            building->Init();
+            const auto lotsBefore = host.listed;
+            const auto connections = host.allConnections;
+            const auto lots0 = host.lots[0], lots1 = host.lots[1];
+            for (auto& m : host.lots) m.clear();
+            host.allConnections.clear();
+            host.lotHasBuilding = true;
+            cSCPropertyHelp::SetPropertyValue(&host.lotHolder, 0xe90e25a1u, std::vector<std::uint8_t>{0x81, 0x80, 0x00, 0x03, 0x82, 0x20, 0x03, 0x03});
+            cSCPropertyHelp::SetPropertyValue(&host.lotHolder, 0xe90e25a3u, 500.0f);
+            FakeLot station;
+            station.rect = {4, 4, 5, 4};
+            station.building = static_cast<cIGZUnknown*>(static_cast<sc4::cISC4SimGridBase*>(building));
+            cSC4TrafficSimulator saver(&host, &random);
+            CHECK(saver.Init());
+            CHECK(saver.ActivateTransitSwitch(&station));
+            CHECK(saver.DeactivateTransitSwitch(station.rect));
+            CHECK(saver.ActivateTransitSwitch(&station));            // the second switch of this city: id 2
+            CHECK(saver.SwitchIdAt(4, 4) == 2 && saver.SwitchIdAt(5, 4) == 2);
+            auto& entry = saver.TransitSwitchEntry(2);
+            entry.traffic = 80.0f; entry.capacity = 1234.0f; entry.cost = 3.0f; entry.toll = 0.5f; entry.usage = 121.0f; entry.percent = 0.25f;
+            entry.accessX = 14; entry.accessZ = 1;
+            if (sc4::cSC4DBSegment* seg = open(file, true)) {
+                sc4::cISC4DBSegmentOStream* os = nullptr;
+                CHECK(seg->OpenOStream(key, &os, true));
+                CHECK(saver.Write(*os));
+                CHECK(seg->CloseOStream(os));
+                os->Release();
+                seg->Close();
+                seg->Release();
+            }
+            cSC4TrafficSimulator loaded(&host, &random);
+            if (sc4::cSC4DBSegment* seg = open(file, false)) {
+                CHECK(seg->LoadClassObjects(0x41));
+                sc4::cISC4DBSegmentIStream* is = nullptr;
+                CHECK(seg->OpenIStream(key, &is));
+                CHECK(loaded.Read(*is));
+                CHECK(!is->GetError() && is->GetRecord()->GetPosition() == is->GetRecord()->GetSize());
+                seg->CloseIStream(is);
+                is->Release();
+                seg->Close();
+                seg->Release();
+            }
+            CHECK(loaded.LoadedSwitchCount() == 1);
+            station.building = loaded.LoadedSwitchBuilding(0);       // the loaded city's own building object
+            host.listed = {&station};
+            CHECK(loaded.Init());
+            loaded.DoPostCityInit();
+            CHECK(loaded.TransitSwitches().size() == 1 && loaded.TransitSwitches().count(2) == 1);
+            if (loaded.TransitSwitches().count(2)) {
+                const auto& sw = loaded.TransitSwitches().at(2);
+                CHECK(sw.traffic == 80.0f && sw.capacity == 1234.0f && sw.cost == 3.0f && sw.toll == 0.5f && sw.usage == 121.0f && sw.percent == 0.25f);
+                CHECK(!sw.hasAccessPoint && sw.accessX == 14 && sw.accessZ == 1);
+                CHECK(sw.rules.size() == 4 && sw.flags == 0x02 && sw.toMask == 0x0008);   // the building's two rules, again
+            }
+            CHECK(loaded.SwitchIdAt(4, 4) == 2 && loaded.SwitchIdAt(5, 4) == 2 && loaded.SwitchIdAt(3, 4) == 0 && loaded.SwitchModeMaskAt(5, 4) == 0x01);
+            FakeLot second;                                          // the next switch gets the next id, not a used one
+            second.rect = {1, 1, 1, 1};
+            CHECK(loaded.ActivateTransitSwitch(&second) && loaded.SwitchIdAt(1, 1) == 3);
+            host.listed = lotsBefore;
+            host.allConnections = connections;
+            host.lots[0] = lots0;
+            host.lots[1] = lots1;
+            unlink(file.c_str());
+            building->Release();
         }
         unlink(path.c_str());
         unlink(again.c_str());
