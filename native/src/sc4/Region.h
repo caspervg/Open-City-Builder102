@@ -191,6 +191,7 @@ public:
     void Delete() override;
     cRZAutoRefCount<cISC4RegionalCity>* GetCity(int x, int z) override;
     void InsertCity(cISC4RegionalCity* city) override;
+    void InsertHolder(cRZAutoRefCount<cISC4RegionalCity>* holder);   // InsertCity's cells, with the caller's holder
     void RemoveCity(cRZAutoRefCount<cISC4RegionalCity>*& city) override;
     void DeleteCity(cRZAutoRefCount<cISC4RegionalCity>*& city) override;
     void ReloadCity(cRZAutoRefCount<cISC4RegionalCity>*& city) override;

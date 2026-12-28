@@ -204,11 +204,13 @@ cRZAutoRefCount<cISC4RegionalCity>* cSC4Region::GetCity(int x, int z) {
 }
 
 // @ 0x1002a4812. Quirk: a cell that already holds a holder is overwritten without releasing it.
-void cSC4Region::InsertCity(cISC4RegionalCity* city) {
+void cSC4Region::InsertCity(cISC4RegionalCity* city) { InsertHolder(new cRZAutoRefCount<cISC4RegionalCity>(city)); }
+
+void cSC4Region::InsertHolder(cRZAutoRefCount<cISC4RegionalCity>* holder) {
+    cISC4RegionalCity* city = holder->get();
     int x = 0, z = 0, width = 0, height = 0;
     RegionHost()->GetCityPosition(city, x, z);
     RegionHost()->GetCitySize(city, width, height);
-    auto* holder = new cRZAutoRefCount<cISC4RegionalCity>(city);
     for (int i = 0; i < width; ++i)
         for (int j = 0; j < height; ++j) citiesByCell_[sc4::SC4PointT<int>{x + i, z + j}] = holder;
 }
@@ -248,18 +250,24 @@ void cSC4Region::DeleteCity(cRZAutoRefCount<cISC4RegionalCity>*& city) {
     object->Release();
 }
 
-// @ 0x1002a4a5c. Quirk: when the save file cannot be read the caller's holder stays dangling.
+// @ 0x1002a4a5c (Windows 0x004a5030). Quirk: when the save file cannot be read the caller's holder stays dangling.
+// The original frees the holder and makes a new one. The application keeps the open city's holder until the city closes, so a
+// tutorial reset inside its own lesson left it a freed one: here the holder stays and takes the city that was read.
 void cSC4Region::ReloadCity(cRZAutoRefCount<cISC4RegionalCity>*& city) {
     cRZString path;
     RegionHost()->GetCitySaveFilePath(city->get(), path);
-    RemoveCity(city);
     cISC4RegionalCity* object = nullptr;
     if (RegionHost()->ReadRegionalCity(path, &object)) {
+        int x = 0, z = 0, width = 0, height = 0;
+        RegionHost()->GetCityPosition(city->get(), x, z);
+        RegionHost()->GetCitySize(city->get(), width, height);
+        EraseCityCells(citiesByCell_, x, z, width, height);
+        city->get()->Shutdown();
+        *city = object;
         RegionHost()->SetCitySaveFilePath(object, path);
-        InsertCity(object);
-        int x = 0, z = 0;
-        RegionHost()->GetCityPosition(object, x, z);
-        city = GetCity(x, z);
+        InsertHolder(city);
+    } else {
+        RemoveCity(city);
     }
     if (object) object->Release();
 }
