@@ -1183,6 +1183,7 @@ void cSC4TrafficSimulator::DoPostCityInit() {
                      loaded_.edgeDensities.size(), switchTraffic);
     }
     ResumeLoadedCycle();
+    std::vector<std::pair<std::uint64_t, TrafficEdgeDensity>>().swap(loaded_.edgeDensities);   // in the table now; a large city's are tens of MB
     // strategy buckets from the lots, in list order
     strategyBuckets_.clear();
     std::vector<std::unique_ptr<ITrafficLot>> lots;
