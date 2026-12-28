@@ -104,7 +104,7 @@ sc4::INetworkManagerOccupant* NetworkOccupantView(sc4::cISC4Occupant* occupant) 
 class ManagerRoadTool final : public sc4::INetworkManagerTool {
 public:
     explicit ManagerRoadTool(std::uint32_t type) : type_(type) {}
-    ~ManagerRoadTool() { if (tool_ && type_ != sc4::kPipeNetworkType && type_ != sc4::kSubwayNetworkType) tool_->Release(); }
+    ~ManagerRoadTool() { if (tool_) tool_->Release(); }
     bool QueryInterface(std::uint32_t, void**) override { return false; }
     std::uint32_t AddRef() override { return ++refs_; }
     std::uint32_t Release() override {
@@ -114,9 +114,11 @@ public:
     }
     bool Init() override {
         if (!tool_ && type_ == sc4::kPipeNetworkType) {
-            tool_ = NativePipeTool();
+            tool_ = new sc4::cSC4PipeTool();
+            tool_->AddRef();
         } else if (!tool_ && type_ == sc4::kSubwayNetworkType) {
-            tool_ = NativeSubwayTool();
+            tool_ = new sc4::cSC4SubwayTool();
+            tool_->AddRef();
         } else if (!tool_ && type_ == sc4::kNetworkPowerLine) {
             tool_ = new sc4::cSC4PowerLineTool();   // GetNetworkTool case 5: operator new(0x400) + cSC4PowerLineTool()
             tool_->AddRef();
@@ -381,27 +383,6 @@ public:
 } g_host;
 
 }  // namespace
-
-// The subway tool (cSC4SubwayTool, network type 7): one for the program, as the pipe tool (its destructor traps too).
-sc4::cSC4NetworkTool* NativeSubwayTool() {
-    static sc4::cSC4SubwayTool* tool = [] {
-        auto* made = new sc4::cSC4SubwayTool();
-        made->AddRef();
-        return made;
-    }();
-    return tool;
-}
-
-// The pipe tool (cSC4PipeTool, network type 4). Its destructor traps as the original's does (the game never destroys a
-// network tool), so one tool serves every city and keeps a reference for the life of the program.
-sc4::cSC4NetworkTool* NativePipeTool() {
-    static sc4::cSC4PipeTool* tool = [] {
-        auto* made = new sc4::cSC4PipeTool();
-        made->AddRef();
-        return made;
-    }();
-    return tool;
-}
 
 void InstallNetworkManagerHost() {
     RegisterPathInfoFactory();

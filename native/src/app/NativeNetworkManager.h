@@ -16,11 +16,6 @@ void InstallNetworkManagerHost();
 void PrintNetworkManagerHost();
 void NativeLayPowerLine(int x1, int z1, int x2, int z2);   // NativePowerLineTool.cpp: kit verb `powerline`
 void NativePowerPoleReport(int x0, int z0, int x1, int z1);   // NativePowerLineTool.cpp: kit verb `poles`
-// The pipe tool (cSC4PipeTool): one for the program (its destructor traps), shared by the network manager's demolition
-// and the pipe drawing tool. Borrowed.
-sc4::cSC4NetworkTool* NativePipeTool();
-// The subway tool (cSC4SubwayTool): one for the program as well, shared the same way. Borrowed.
-sc4::cSC4NetworkTool* NativeSubwayTool();
 // The network manager's GetAllIntersectionPieces for a piece: the other network pieces, one reference each.
 void NetworkIntersectionPieces(sc4::cSC4NetworkOccupant* occupant, std::vector<sc4::cSC4NetworkOccupant*>& out);
 // The city network manager's MapShadowTexture (its shadow remap tables), or 0 without a city.
