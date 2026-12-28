@@ -91,16 +91,16 @@ bool cSC4UndergroundCustomView::ShutdownCustomView() {
     return true;
 }
 
-// 0x0013ad46: the surface pieces of a cell turn translucent (flag 0x4000, then alpha 0x40) and tell their model.
+// 0x0013ad46: the surface pieces of a cell turn translucent (flag 0x4000, then alpha 0x40) and tell their model. The original
+// (Windows 0x00659500) sends the same change message three times, for the flag, for the alpha and by itself, and each can have the
+// piece's model built again: here one message goes out, once the piece has both.
 void cSC4UndergroundCustomView::SetRoadsTranslucent(int x, int z) {
     if (!g_host) return;
     std::list<cISC4Occupant*> occupants;
     g_host->CellOccupants(x, z, occupants);
     for (cISC4Occupant* occupant : occupants) {
         if (cSC4NetworkOccupant* piece = SurfacePiece(occupant)) {
-            piece->SetNetworkFlag(kViewFlagTranslucent);                                   // vslot 0x28
-            piece->SetTranslucency(true, kUndergroundViewAlpha);                             // vslot 0xe8
-            piece->PostOccupantMessage(kMessageOccupantTranslucencyChanged, 0);              // AsOccupant()->0x3c
+            piece->SetTranslucentFlag(kUndergroundViewAlpha);
             pieces_.push_back(piece);
         }
         occupant->Release();
