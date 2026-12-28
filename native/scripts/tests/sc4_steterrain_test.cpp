@@ -3109,6 +3109,37 @@ int main() {
             if (Near(edges.GetAltitudeAtVertex(64, static_cast<std::int32_t>(z)), 30.0f)) edgeRaised = true;
         CHECK(edgeRaised);
         CHECK(!host.messages.posts.empty() && host.messages.posts.back().type == 0xca63d517);
+        // a 2x2 city in the middle of a 4x4 region: all four sides are compared along their whole length
+        {
+            cSTETerrain large;
+            large.Init(128, 128, edgeTuning);
+            for (cSTETerrain::Vertex& vertex : large.Vertices()) vertex.altitude = 10.0f;
+            host.region.bounds = {0, 0, 4, 4};
+            host.regionalCityX = host.regionalCityZ = 1;
+            host.regionalCityWidth = host.regionalCityHeight = 2;
+            host.region.lookups.clear();
+            std::map<int, float> found;
+            large.ComputeEdgeVerticesToReconcile(found, true);
+            CHECK((host.region.lookups == std::vector<std::pair<int, int>>{{0, 1}, {0, 2}, {1, 0}, {2, 0}, {3, 1}, {3, 2}, {1, 3}, {2, 3}}));
+            CHECK(found.size() == 4 * 128);
+            for (const auto& entry : found) {
+                const int x = entry.first % 129, z = entry.first / 129;
+                CHECK((x == 0 || z == 0 || x == 128 || z == 128) && Near(entry.second, 30.0f));
+            }
+            // a neighbor that touches the city in two tiles is read once
+            FakeRegionalCity neighbor;
+            neighbor.savePath = "neighbor.sc4";
+            host.region.cities = {{{0, 1}, &neighbor}, {{0, 2}, &neighbor}};
+            host.openedSaveGames.clear();
+            found.clear();
+            large.ComputeEdgeVerticesToReconcile(found, true);
+            CHECK(host.openedSaveGames.size() == 1);
+            host.region.cities.clear();
+            host.region.slot = {};
+            host.region.bounds = {0, 0, 1, 1};
+            host.regionalCityX = host.regionalCityZ = 0;
+            host.regionalCityWidth = host.regionalCityHeight = 1;
+        }
         // the smoothing radius is rounded to nearest: 1.6 reaches two vertices each way, 1.4 only one
         {
             const auto reached = [&](float radius) {

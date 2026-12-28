@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <set>
 
 #include "gz/CommandParameterSet.h"
 #include "gz/CommandServer.h"
@@ -4299,6 +4300,7 @@ void cSTETerrain::ComputeEdgeVerticesToReconcile(TerrainEdgeHeights& heights, bo
     host->RegionalCitySize(*city, cityWidth, cityHeight);     // vslot 0x38
     float defaultHeight = 0.0f;
     if (host->NewCityBaseAltitude(defaultHeight)) defaultHeight *= Statics().imageImportScaleFactor;   // i386 0x004e7816
+    std::set<const cISC4RegionalCity*> compared;   // a neighbor that spans several tiles is read once
     for (int edge = 0; edge < 4; ++edge) {
         std::int32_t count = 0, x = cityX, z = cityZ;
         if ((edge | 2) == 2) {
@@ -4318,11 +4320,12 @@ void cSTETerrain::ComputeEdgeVerticesToReconcile(TerrainEdgeHeights& heights, bo
                     UpdateMaxHeightsForEdgeVerticesAssumingDefaultNeighborHt(edge, cityX, cityZ, x, z,
                                                                             defaultHeight, heights);
                 }
-            } else {
+            } else if (compared.insert(neighbour).second) {
                 ComputeMaxHeightsForEdgeVertices(edge, cityVertRect, neighbour, heights);
             }
-            x += kDirectionX[edge * 2];
-            z += kDirectionZ[edge * 2];
+            // along the side: down the west and east edges, across the north and south ones
+            if ((edge & 1) == 0) ++z;
+            else ++x;
         }
     }
     // Drop the vertices that already match (or are within the threshold) when at least one vertex really
@@ -4468,6 +4471,7 @@ void cSTETerrain::UpdateMaxHeightsForEdgeVerticesAssumingDefaultNeighborHt(int e
     std::int32_t step = 1;
     const std::int32_t width = static_cast<std::int32_t>(vertsX_);
     if ((edge & 1) == 0) {
+        step = width;
         index = (z - startZ) * width * 0x40;
         if (edge == 2) index += static_cast<std::int32_t>(cellsX_);
     } else {
@@ -4478,8 +4482,8 @@ void cSTETerrain::UpdateMaxHeightsForEdgeVerticesAssumingDefaultNeighborHt(int e
         // PORT-ONLY guard: the original's index formula assumes the edge is 64 terrain cells long; a fixture
         // grid can be smaller, so stop at the end of the vertex array instead of writing out of bounds.
         if (index < 0 || static_cast<std::uint32_t>(index) >= totalVerts_) break;
-        float& value = heights[index];
-        if (value <= defaultHeight && value != defaultHeight) value = defaultHeight;
+        const auto [entry, added] = heights.try_emplace(index, defaultHeight);
+        if (!added && entry->second < defaultHeight) entry->second = defaultHeight;
         index += step;
     }
 }
