@@ -1320,6 +1320,16 @@ void PaceFrame() {
     last = now;
 }
 
+#if defined(__APPLE__)
+// SDL's swap waits, without a limit, for a display link it makes once, with the GL context. macOS makes none while no display is
+// active (the screen is off), and SDL does not notice.
+extern "C" std::int32_t CGGetActiveDisplayList(std::uint32_t capacity, std::uint32_t* displays, std::uint32_t* count);   // CoreGraphics; 0 = no error
+bool AnyActiveDisplay() {
+    std::uint32_t count = 0;
+    return CGGetActiveDisplayList(0, nullptr, &count) == 0 && count != 0;
+}
+#endif
+
 void Present() {
     if (!gWindow) return;
     int pw = gW, ph = gH, ww = gW, wh = gH;
@@ -4229,6 +4239,9 @@ int main(int argc, char** argv) {
             opened = openWindow(SDL_WINDOW_OPENGL);
         }
         if (!opened) return startFailed(std::string("The game window could not be opened: ") + SDL_GetError());
+#if defined(__APPLE__)
+        const bool displayBefore = AnyActiveDisplay();
+#endif
         context = SDL_GL_CreateContext(gWindow);
         if (!context && softwareWanted) {   // no software rasterizer here: the GPU, and the next save keeps the Hardware choice
             std::fprintf(stderr, "software renderer unavailable (%s): using the GPU\n", SDL_GetError());
@@ -4248,7 +4261,12 @@ int main(int argc, char** argv) {
         const std::string glRenderer = reinterpret_cast<const char*>(glGetString(GL_RENDERER));
         gd::cHostGDriver::SetSoftwareRendering(softwareWanted && glRenderer.find("llvmpipe") != std::string::npos);
         if (gd::cHostGDriver::SoftwareRendering()) std::printf("renderer: software (the Graphic Options' Software choice)\n");
-        SDL_GL_SetSwapInterval(1);
+        bool waitForDisplay = true;
+#if defined(__APPLE__)
+        waitForDisplay = displayBefore && AnyActiveDisplay();   // without a display PaceFrame alone holds the rate, for this session
+        if (!waitForDisplay) std::printf("gl: no active display at the start: frames are paced by the clock\n");
+#endif
+        SDL_GL_SetSwapInterval(waitForDisplay ? 1 : 0);
         std::printf("renderer: OpenGL\ngl: %s / %s\n", reinterpret_cast<const char*>(glGetString(GL_RENDERER)), reinterpret_cast<const char*>(glGetString(GL_VERSION)));
         EnableGlMessageLog();
     }
