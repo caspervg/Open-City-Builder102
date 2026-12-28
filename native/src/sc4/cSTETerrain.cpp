@@ -3233,7 +3233,7 @@ void cSTETerrain::ApplyBrushComponents(TerrainBrushDescription& description, Ter
             fn = &cSTETerrain::BrushFnLevel;
             break;
         case 6:
-            ApplyWaterErosionBrush(context, static_cast<std::int32_t>(strength * 0.0625f), rect);
+            ApplyWaterErosionBrush(context, static_cast<std::int32_t>(std::lrintf(strength * 0.0625f)), rect);   // Windows 0x0074d9cf: rounded to nearest
             DoPostBrushApplicationOperation(component.type, context, rect);
             UnionRect(parameters.rect, parameters.rect, rect);
             continue;
@@ -3641,7 +3641,7 @@ void cSTETerrain::ApplyWaterErosionBrush(TerrainBrushContext& context, std::int3
     const std::int32_t cellZ = static_cast<std::int32_t>(context.z * 0.0625f);
     rect = {cellX, cellZ, cellX, cellZ};
     PadRectangle(rect, pad / 2);
-    const std::int32_t iterations = static_cast<std::int32_t>(context.strength);
+    const std::int32_t iterations = static_cast<std::int32_t>(std::lrintf(context.strength));   // Windows 0x00747a03: rounded to nearest
     const auto& steps = Statics().numFlowStepsPerWaterErosionBrushApplication;
     const std::uint32_t stepIndex = static_cast<std::uint32_t>(context.zoom);
     const std::int32_t flowSteps = stepIndex < steps.size() ? static_cast<std::int32_t>(steps[stepIndex]) : 0;
@@ -4355,8 +4355,8 @@ void cSTETerrain::ComputeCellsAndVertsAffectedByReconcilliation(const TerrainEdg
         const std::int32_t row = index / static_cast<std::int32_t>(vertsX_);
         const std::int32_t column = index % static_cast<std::int32_t>(vertsX_);
         const float difference = std::fabs(entry.second - vertices_[static_cast<std::size_t>(index)].altitude);
-        const std::int32_t radius =
-            static_cast<std::int32_t>(EvaluateCurve(Statics().edgeReconciliationSmoothingRadiusCurve, difference));
+        const std::int32_t radius =   // Windows 0x0074b134: rounded to nearest
+            static_cast<std::int32_t>(std::lrintf(EvaluateCurve(Statics().edgeReconciliationSmoothingRadiusCurve, difference)));
         // vertices (vertsX stride): rows row-radius..row+radius, clamped to cellsZ
         std::int32_t rowStart = row - radius;
         if (rowStart < 0) rowStart = 0;
