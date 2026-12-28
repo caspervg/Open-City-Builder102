@@ -698,8 +698,10 @@ std::uint8_t TerrainShade(int x, int z);
 class UndergroundPieceModel final : public s3d::cS3DModelInstanceBasic {
 public:
     explicit UndergroundPieceModel(sc4::cSC4UndergroundOccupant& piece) : piece_(piece) {
+        static_cast<sc4::cISC4Occupant&>(piece_).AddRef();
         SetOwner(static_cast<sc4::cISC4Occupant*>(&piece));
     }
+    ~UndergroundPieceModel() override { static_cast<sc4::cISC4Occupant&>(piece_).Release(); }
     void GetWorldBounds(cS3DBoundingBox& out) override { piece_.GetBoundingBox(out.min, out.max); }
     void GetTransform(cS3DTransform& out) override {
         cS3DModelInstanceBasic::GetTransform(out);
@@ -711,7 +713,8 @@ public:
     void GetSortValue(std::uint32_t& out) const override { piece_.GetSortValue(out); }
 
 private:
-    sc4::cSC4UndergroundOccupant& piece_;   // the piece's placeable object owns this model
+    // Referenced: the renderer can hold this model after the piece's placeable object has let go of it.
+    sc4::cSC4UndergroundOccupant& piece_;
 };
 
 class NetworkLighting final : public sc4::INetworkOccupantLighting {
