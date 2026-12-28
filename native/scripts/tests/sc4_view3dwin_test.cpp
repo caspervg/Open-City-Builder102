@@ -1158,6 +1158,8 @@ struct TestControl final : cSC4ViewInputControl {
     }
     bool IsSelfScrollingView() override { return log_.selfScrolling; }
     bool Shutdown() override { ++log_.shutdowns; return true; }
+    bool CanRestart() const override { return canRestart; }
+    bool canRestart = false;
     void Activate() override { ++log_.activations; }
     void Deactivate() override { ++log_.deactivations; }
     bool OnCharacter(char) override { ++log_.characters; return log_.handleCharacter; }
@@ -1551,6 +1553,31 @@ int main() {
         CHECK(view->RemoveCurrentViewInputControl(false));
         CHECK(mgr.cursors.loadCount == 1 && mgr.cursors.lastLoaded == kView3DCursorId);
         CHECK(logC.shutdowns == 2);
+    }
+
+    // Around an autosave: a tool that can start again comes back in hand, one that cannot is gone.
+    {
+        ControlLog logKept, logLost;
+        auto* kept = new TestControl(logKept);
+        kept->canRestart = true;
+        kept->AddRef();
+        CHECK(view->SetCurrentViewInputControl(kept, 0));
+        kept->Release();
+        auto* lost = new TestControl(logLost);
+        lost->AddRef();
+        CHECK(view->SetCurrentViewInputControl(lost, 0));
+        lost->Release();
+        view->SuspendViewInputControls();
+        CHECK(View3DWinTestAccess::Tools(*view).empty());
+        CHECK(logKept.shutdowns == 1 && logKept.deactivations >= 1);
+        CHECK(logLost.shutdowns == 2);                              // removed: Shutdown, then the last Release's own
+        view->ResumeViewInputControls();
+        CHECK(view->GetCurrentViewInputControl() == kept && View3DWinTestAccess::Tools(*view).size() == 1);
+        CHECK(logKept.inits == 2);
+        view->ResumeViewInputControls();                            // nothing left to resume
+        CHECK(View3DWinTestAccess::Tools(*view).size() == 1);
+        CHECK(!view->RemoveAllViewInputControls(false));
+        CHECK(logKept.shutdowns == 3);
     }
 
     // Persistent tools: Init, AddRef, Activate; removal deactivates / shuts down / releases.

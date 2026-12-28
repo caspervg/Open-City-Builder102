@@ -911,6 +911,38 @@ bool cSC4View3DWin::RemoveAllViewInputControls(bool keepCursor) {           // 0
     return false;                       // the original returns 0
 }
 
+void cSC4View3DWin::SuspendViewInputControls() {
+    while (!tools_.empty() && !tools_.back()->CanRestart()) RemoveCurrentViewInputControl(false);
+    if (tools_.empty()) return;
+    GZReleaseCapture();
+    std::vector<cSC4ViewInputControl*> tools;
+    tools.swap(tools_);   // off the view first: a tool's Shutdown can end the view's current input
+    for (std::size_t i = tools.size(); i-- > 0;) {
+        cSC4ViewInputControl* control = tools[i];
+        control->Deactivate();
+        control->Shutdown();
+        if (control->CanRestart()) suspendedTools_.insert(suspendedTools_.begin(), control);
+        else control->Release();
+    }
+}
+
+void cSC4View3DWin::ResumeViewInputControls() {
+    if (suspendedTools_.empty()) return;
+    std::vector<cSC4ViewInputControl*> tools;
+    tools.swap(suspendedTools_);
+    for (cSC4ViewInputControl* control : tools) {
+        if (control->Init()) tools_.push_back(control);
+        else control->Release();
+    }
+    if (cSC4ViewInputControl* current = GetCurrentViewInputControl()) {
+        current->Activate();
+        if (cIGZCursor* cursor = current->GetCursor()) SetCursor(cursor, true);
+    } else if (cIGZWinMgr* manager = GetWindowManager()) {
+        if (cIGZCursorManager* cursors = manager->GetCursorManager())
+            if (cIGZCursor* cursor = cursors->LoadCursor(kView3DCursorId)) SetCursor(cursor, true);
+    }
+}
+
 bool cSC4View3DWin::AddPersistentViewInputControl(cSC4ViewInputControl* control) {   // 0x1007827b8
     if (control && control->Init()) {
         control->SetWindow(static_cast<cIGZWin*>(static_cast<cGZWin*>(this)));

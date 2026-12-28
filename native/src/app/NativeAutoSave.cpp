@@ -11,6 +11,7 @@
 
 #include "app/NativeBoot.h"
 #include "app/NativeCity.h"
+#include "app/NativeCitySystems.h"
 #include "gz/WinBtn.h"
 #include "gz/WinSlider.h"
 #include "gz/WinText.h"
@@ -20,6 +21,7 @@
 #include "sc4/SC4UI.h"
 #include "sc4/SLString.h"
 #include "sc4/Simulator.h"
+#include "sc4/View3DWin.h"
 
 namespace native {
 
@@ -194,7 +196,14 @@ bool SaveAutoSave(cSC4App* app, cISC4City* city) {
 #endif
     std::strftime(stamp, sizeof stamp, "%Y-%m-%d %H.%M.%S", &local);
     const std::string target = (std::filesystem::path(folder) / AutoSaveFileName(cityFile, stamp)).string();
+    sc4::cSC4View3DWin* view = CityView3DWin();
+    if (view) view->SuspendViewInputControls();   // the player keeps the tool in hand
     const bool saved = app->SaveCityCopy(cRZString(target.c_str()));
+    if (view) view->ResumeViewInputControls();
+    if (view && std::getenv("SC4_DEBUG")) {
+        sc4::cSC4ViewInputControl* tool = view->GetCurrentViewInputControl();
+        std::printf("autosave: tool in hand %08x\n", tool ? tool->GetID() : 0u);
+    }
     if (saved)
         for (const std::string& old : AutoSavesBeyond(folder, cityFile, kAutoSaveKeep)) std::filesystem::remove(old, error);
     if (std::getenv("SC4_DEBUG")) std::printf("autosave: %s %s\n", saved ? "saved" : "not saved", target.c_str());

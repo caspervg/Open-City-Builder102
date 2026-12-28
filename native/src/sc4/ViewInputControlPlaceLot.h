@@ -428,6 +428,7 @@ public:
 
     bool Init() override;                                                     // @ 0x1003bbbba
     bool Shutdown() override;                                                 // @ 0x1003bd89a
+    bool CanRestart() const override { return toolKind_ == 0 && lotConfigurationId_ != 0; }   // the cheats' tools ask which lot in Init
     bool OnKeyDown(std::uint32_t key, std::uint32_t modifiers) override;      // @ 0x1003be3f0
     bool OnMouseDownL(int x, int y, std::uint32_t modifiers) override;        // @ 0x1003bed24
     bool OnMouseMove(int x, int y, std::uint32_t modifiers) override;         // @ 0x1003c0ca4

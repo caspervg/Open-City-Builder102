@@ -42,6 +42,8 @@ public:
 
     virtual bool Init();
     virtual bool Shutdown();
+    // Port (autosave): whether Init brings the tool back as the player chose it after a Shutdown.
+    virtual bool CanRestart() const { return false; }
     virtual std::uint32_t GetID() { return id_; }
     virtual void SetID(std::uint32_t id) { id_ = id; }
     virtual cIGZCursor* GetCursor() { return cursor_; }

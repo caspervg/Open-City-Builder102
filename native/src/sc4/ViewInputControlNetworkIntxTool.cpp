@@ -85,7 +85,6 @@ void cSC4ViewInputControlNetworkIntxTool::StopPreview() {
 
 bool cSC4ViewInputControlNetworkIntxTool::Shutdown() {
     if (!initialized_) return true;
-    initialized_ = false;
     if (cISC4View3DWin* view = View()) {
         view->ClearCursorText(kNetworkIntxToolCursorText);
         view->ClearCostIndicator(false);
