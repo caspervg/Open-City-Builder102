@@ -28,6 +28,7 @@ namespace sc4 {
 // Access to the members the surviving game code sets from the GUI paths that are not recovered.
 struct View3DWinTestAccess {
     static bool& PaintEnabled(cSC4View3DWin& v) { return v.paintEnabled_; }
+    static bool& CityLoading(cSC4View3DWin& v) { return v.cityLoading_; }
     static std::uint32_t CatalogSelected(cSC4View3DWin& v, int i) { return v.catalogStates_[i].selected; }
     static float& FrameTimeThreshold(cSC4View3DWin& v) { return v.frameTimeThreshold_; }
     static std::list<cRZAutoRefCount<cIGZMessage2>>& Deferred(cSC4View3DWin& v) { return v.deferredMessages_; }
@@ -1102,7 +1103,7 @@ struct FakeHost final : IView3DWinHost {
     void ShutdownSimulationClock(cIGZUnknown*) override { ++clockShutdowns; }
     bool PopupModalDialogsSafe() override { return popupSafe; }
     bool PopupModalDialogsEnabled() override { return popupEnabled; }
-    std::uint32_t SimulationFrameCounter() override { return frameCounter; }
+    std::uint32_t DoAnimationTick() override { return frameCounter; }
     bool FilterUiCommandMessage(cGZMessage&) override { ++uiFilters; return true; }
     bool HandleUrl(cIGZString*) override { ++urlHandles; return urlResult; }
     void ProcessCheatCode(std::uint32_t id, const char* cmdLine) override {
@@ -1961,6 +1962,13 @@ int main() {
         CHECK(view->GZPaint());
         CHECK(host.frameMarkers == 1 && host.lastFrameMarker == host.frameCounter);
         CHECK(renderer.draws == 1 && renderer.drawContextMarker == host.frameCounter);
+        // no animation tick while a city loads, and ticks again once it is up
+        View3DWinTestAccess::CityLoading(*view) = true;
+        CHECK(view->GZPaint() && host.lastFrameMarker == 0 && renderer.draws == 2);
+        view->DoPostCityInit();
+        CHECK(!View3DWinTestAccess::CityLoading(*view));
+        CHECK(view->GZPaint() && host.lastFrameMarker == host.frameCounter);
+        renderer.draws = 1;
         // The frame only resumes the simulation once the hidden timeout has passed (2 s by default, so
         // the pause started above survives this frame).
         View3DWinTestAccess::SimHidden(*view) = false;

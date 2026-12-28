@@ -1186,10 +1186,6 @@ void Frame() {
         native::TickSimulatorServices(++tickNumber);
     }
     gLaps.Lap("sim");
-    // In a city the animation tick manager is ticked here (the region screen ticks it from its GZPaint; the city view's per-frame call is
-    // not recovered). Init is idempotent: the region screen shut it down when the city replaced it.
-    if (gAppWindow && gAppWindow->View3D() && native::StartAnimationTicks()) native::TickAnimation();
-    gLaps.Lap("anim");
     native::EndFrameJobs();
     native::TickAudio();   // the framework's tick of the radio and the soundscape and ambience managers
     native::TickScriptServer();   // the framework's tick of the script server (its scripts run here)
@@ -4338,8 +4334,7 @@ int main(int argc, char** argv) {
         if (regionScreen) InvalidateTree(gMgr->GetMainWindow());
         if (gAppWindow && gAppWindow->View3D()) InvalidateTree(gMgr->GetMainWindow());
         // A dialog pauses the simulation but not the animation (cSC4AutoGamePause(false, false, true, true)): the advisor
-        // heads keep talking and the props keep moving under it.
-        if (gAppWindow && gAppWindow->View3D() && native::StartAnimationTicks()) native::TickAnimation();
+        // heads keep talking and the props keep moving under it (the city view's GZPaint ticks it, from the Plot below).
         gMgr->Pump();
         gMgr->Plot();
         Present();

@@ -3525,8 +3525,10 @@ bool cSC4View3DWin::GZPaint() {                                             // 0
             }
             if (simHiddenPaused_ && simHiddenTimeoutMs_ < simHiddenTimer_.GetElapsedTimeU32())
                 DoTemporarySimHiddenResume();
+            // Windows 0x007f6355: the animation tick comes right before the draw, so what a tick starts to track is drawn (and has
+            // its place on the screen) before the next messages ask for it.
             std::uint32_t frame = 0;
-            if (!deferredPumpEnabled_ && host_) frame = host_->SimulationFrameCounter();
+            if (!cityLoading_ && host_) frame = host_->DoAnimationTick();
             if (renderer_) {
                 void* drawContext = renderer_->GetDrawContext();
                 if (host_) host_->SetDrawContextFrameMarker(drawContext, frame);
@@ -3843,7 +3845,7 @@ bool cSC4View3DWin::DoMessage(cIGZMessage2* message) {
 // them) before the city's Init. The model maker hears the city's "init done" message (0x26d31ec1) after the view does: it
 // subscribes in its Init, later than the view.
 void cSC4View3DWin::DoPreCityInit() {
-    deferredPumpEnabled_ = true;   // i386 0x00528062: byte +0xf1
+    cityLoading_ = true;   // i386 0x00528062: byte +0xf1
     if (host_) host_->PreCityInit();
     AddBackgroundImageToRenderer();   // i386 0x0052831a: once the renderer is up, before the progress caption
     if (progressScreen_ && host_) {
@@ -3914,6 +3916,7 @@ void cSC4View3DWin::DoPostCityInit() {
     // Windows 0x007ed325: the panel buttons follow the loaded city, as on establishing and obliterating it.
     if (host_ && host_->CityEstablished()) DoCityEstablished();
     else DoCityObliterated();
+    cityLoading_ = false;   // Windows 0x007ed635
     // i386 0x0052c100: the city situations tool joins the persistent tools (vslot 0x70 AddPersistentViewInputControl).
     auto* situations = new cSC4ViewInputControlCitySituations();
     situations->AddRef();

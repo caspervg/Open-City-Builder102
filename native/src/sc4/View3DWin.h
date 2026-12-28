@@ -800,7 +800,7 @@ public:
     // city, as the shipped Shift + Ctrl + Alt click does
     virtual bool MayorModeTerraforming() { return false; }
     virtual bool PopupModalDialogsEnabled() = 0;                      // SC4GetPopupModalDialogsEnabled
-    virtual std::uint32_t SimulationFrameCounter() = 0;               // (+0x170) vslot 0x48
+    virtual std::uint32_t DoAnimationTick() = 0;                      // SL::ATM() (+0x170) vslot 0x48
     virtual bool FilterUiCommandMessage(cGZMessage& message) = 0;     // nsSC4TutorialSystem @ 0x10006008e (true = keep it)
     virtual bool HandleUrl(cIGZString* link) = 0;                     // cSC4HTMLLinkHandler::DoURL @ 0x1001f22b6
     virtual void ProcessCheatCode(std::uint32_t id, const char* cmdLine) = 0;   // @ 0x10078526a (takes a cRZCmdLine)
@@ -810,7 +810,7 @@ public:
     // from the command server (vslot 0x14), executed with no output set.
     virtual void ExecuteAcceleratorCommand(std::uint32_t command, std::uint32_t param1, std::uint32_t param2, std::uint32_t param3) = 0;
     virtual void Update24HourClockHover() = 0;                        // @ 0x1007858a2
-    // Writes the frame counter into the draw context's native colour 1 (draw context +0x1c).
+    // Writes the animation tick's time into the draw context (+0x1c).
     virtual void SetDrawContextFrameMarker(void* drawContext, std::uint32_t frame) = 0;
     // --- service locator (src/sc4/ServiceLocator.cpp)
     virtual void OnView3DCreate(cISC4View3DWin* view) = 0;            // SL::OnView3DCreate  @ 0x100040fec
@@ -1072,7 +1072,7 @@ protected:
 
     // ---- original members (offsets are the original's; the port's cGZWin is at +0x18 like the original's)
     bool initialized_ = false;                          // +0x168
-    bool deferredPumpEnabled_ = false;                  // +0x169 (i386 +0xf1: DoPreCityInit sets it; GZPaint then skips the frame counter)
+    bool cityLoading_ = false;                          // +0x169 (i386 +0xf1, Windows +0xe5): from DoPreCityInit to DoPostCityInit; GZPaint skips the animation tick
     cIGZUnknown* simulationClock_ = nullptr;            // +0x170 (reference held; vslot 0x48 = frame counter)
     cIGZUnknown* cameraObject_ = nullptr;               // +0x178 (cS3DCamera, referenced)
     cSC4CameraControl* cameraControl_ = nullptr;        // +0x180 (referenced)

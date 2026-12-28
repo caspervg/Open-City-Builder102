@@ -415,9 +415,6 @@ void Frame() {
         static std::uint32_t tickNumber = 0;
         native::TickSimulatorServices(++tickNumber);
     }
-    // In a city the animation tick manager is ticked here (the region screen ticks it from its GZPaint; the city view's per-frame call is
-    // not recovered). Init is idempotent: the region screen shut it down when the city replaced it.
-    if (gAppWindow && gAppWindow->View3D() && native::StartAnimationTicks()) native::TickAnimation();
     native::EndFrameJobs();
     native::TickAudio();   // the framework's tick of the radio and the soundscape and ambience managers
     PumpTimers();

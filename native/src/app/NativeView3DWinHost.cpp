@@ -789,7 +789,8 @@ struct StubView3DWin final : IView3DWinHost {
     bool PopupModalDialogsEnabled() override { return native::PopupDialogsEnabled(); }
     bool KeepSimulatorRunningWhileViewMoves() override { return native::BuiltinModOn("viewmovesim"); }
     bool MayorModeTerraforming() override { return native::BuiltinModOn("mayorterraform"); }
-    std::uint32_t SimulationFrameCounter() override { return {}; }
+    // Init is idempotent: the region screen shut the manager down when the city replaced it.
+    std::uint32_t DoAnimationTick() override { return native::StartAnimationTicks() ? native::TickAnimation() : 0u; }
     bool FilterUiCommandMessage(cGZMessage& message) override { return native::NativeTutorialFilterUiCommand(message); }
     bool TutorialCatalogOpened(cISC4WinCatalogView* catalog) override { return native::NativeTutorialCatalogOpened(catalog); }
     void AfterButtonActivated() override { native::NativeTutorialAfterButton(); }

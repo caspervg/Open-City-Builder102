@@ -161,8 +161,9 @@ bool cSC4MySimBalloonWinProc::Init() {
 }
 
 // on_paint: the icons into the window's private buffer, the first at the bottom center, the others centered on it.
+// The original paints them once per balloon (Windows 0x00430800, the flag at +0x28): its window is not asked again while the
+// buffer holds them. In a city the port repaints every window in every frame, into an emptied buffer, so each paint draws them.
 void cSC4MySimBalloonWinProc::on_paint() {
-    if (!dirty_) return;
     cIGZWin* window = Win();
     // 0x194: the window's private buffer, as the cIGZBuffer the original holds there (the port's window buffer is an IWinBuffer)
     auto* privateBuffer = window ? static_cast<IWinBuffer*>(window->GetPrivateBuffer()) : nullptr;
@@ -190,7 +191,6 @@ void cSC4MySimBalloonWinProc::on_paint() {
         blit(icon, dx, dy);
     }
     target->Unlock(lockFlags);                                             // 0x1c
-    dirty_ = false;
 }
 
 bool cSC4MySimBalloonWinProc::DoWinProcMessage(cIGZWin* window, cGZMessage& message) {
@@ -299,7 +299,6 @@ bool cSC4MySimBalloonWinProc::DoMessage(cIGZMessage2* message) {
                     state_ = 1;
                     timer_.Restart();
                     window->InvalidateSelfAndParents();                    // 0x170
-                    dirty_ = true;
                 }
                 break;
             default:
