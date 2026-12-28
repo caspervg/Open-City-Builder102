@@ -27,6 +27,7 @@ inline float RenderFloat(std::uint32_t index) {
 }
 
 // bool indices
+constexpr std::uint32_t kRenderWaterEffects = 3;   // the shore ripples (cSTEWaterRipple::Update)
 constexpr std::uint32_t kRenderUseOverlayCulling = 27;
 constexpr std::uint32_t kRenderIntStringTextureCacheSize = 23;   // KB (the glyph texture manager's string cache)
 constexpr std::uint32_t kRenderTerrain = 15;    // the terrain draws (cSTETerrainView3D::Update)
