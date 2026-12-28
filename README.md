@@ -89,9 +89,10 @@ Open City Builder starts with a small launcher that looks for your copy of the g
 prefixes (Lutris, Heroic, Bottles, PlayOnLinux), on macOS CrossOver and Whisky bottles, and on Windows the GOG,
 Steam and disc install entries. Pick your copy, or use Browse… to point at the game's install folder (the one holding
 its `.dat` files and the `Apps` folder), then Play.
-The launcher remembers the choice and starts the game straight away from then on.
+The Language list shows the languages your copy has. The launcher remembers your choices and starts the game straight away
+from then on.
 
-To change the game folder or the save folder later, open the launcher window: the "Game and Save Folders" action of the
+To change the game folder, the save folder or the language later, open the launcher window: the "Game and Save Folders" action of the
 desktop entry on Linux, the "Open City Builder Folders" Start menu entry on Windows, `open-city-builder --choose-game`,
 or on macOS `open -a "Open City Builder" --args --choose-game` in Terminal.
 
