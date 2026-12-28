@@ -6,6 +6,7 @@
 #include "gz/Cursor.h"
 #include "app/NativeMods.h"
 #include "app/NativeAnimationTicks.h"
+#include "sc4/NetworkOccupantWithPreBuiltModel.h"
 #include "app/NativeCity.h"
 #include "rz/cRZVersion.h"
 #include "sc4/Exemplar.h"
@@ -759,6 +760,10 @@ public:
     float WaterLevel(float x, float z) override {
         sc4::cSTETerrain* terrain = native::Terrain();
         return terrain ? terrain->GetWaterLevel(x, z) : 0.0f;
+    }
+    void UpdateLighting(sc4::cSC4NetworkOccupant& occupant) override {
+        if (auto* prebuilt = dynamic_cast<sc4::cSC4NetworkOccupantWithPreBuiltModel*>(&occupant)) prebuilt->UpdateLighting(nullptr);
+        else occupant.UpdateLighting(NativeNetworkLighting());
     }
 };
 

@@ -3,8 +3,6 @@
 // tile's quad (an under texture, then the piece texture at the occupant's variation) and its add-on triangles, with
 // GetTexture (0x10019d976) resolving the network textures {0x7ab50e44, 0x1abe787d, id + zoom}. The port's occupant is not
 // a model instance, so cSC4NetworkOccupantModel stands in for that subobject: a model instance that draws its occupant.
-//
-// Not ported: the lighting refresh (UpdateLighting, flag 0x8000: the saved vertex colours are used as they are).
 #pragma once
 #include <cstdint>
 
@@ -24,6 +22,8 @@ public:
     // SL::spTerrain vslot 0x14c GetWaterSurfaceDisplayState / vslot 0x7c GetWaterLevel(x, z): the add-on parts' water test
     virtual bool WaterShown() { return false; }
     virtual float WaterLevel(float x, float z) { (void)x; (void)z; return 0.0f; }
+    // vslot 0x13c UpdateLighting with the draw context's lighting manager (the class's own: a pre-built model piece refreshes its shadow too)
+    virtual void UpdateLighting(cSC4NetworkOccupant& occupant) { (void)occupant; }
 };
 INetworkModelHost* NetworkModelHost();
 void SetNetworkModelHost(INetworkModelHost* host);

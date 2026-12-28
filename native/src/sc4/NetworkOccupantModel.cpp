@@ -87,6 +87,8 @@ std::uint32_t cSC4NetworkOccupantModel::GetTexture(std::uint32_t id, std::uint32
 int cSC4NetworkOccupantModel::Draw(SC4DrawContext* context, bool highlight) {
     if (!context) return 1;
     const int zoom = context->Zoom();
+    // Windows 0x0061a88a: a piece marked since it was last lit (a turned view) is lit again.
+    if (!occupant_.HasNetworkFlag(kNetworkFlagLightingDone) && g_host) g_host->UpdateLighting(occupant_);
     // Pieces with a support pylon and an opaque first corner, and every piece with flag 0x80000, choose their state
     // from the edge configuration; the rest draw blended.
     const cSC4PackedRenderState* state = &PackedStates().blend;
