@@ -142,7 +142,7 @@ public:
         driver_->ClearColor(0.0f, 0.0f, 0.0f, 0.0f);
         driver_->ClearDepth(1.0);
         driver_->Clear(0x5000);
-        // PARTIAL: the renderer's camera / city notifications (DoMessage) are not recovered; the view utilities follow the camera here.
+        // The view utilities follow every camera change (UpdateViewUtilities below); read again here, so a frame never starts from an old view.
         if (SC4ViewUtilities* utilities = render_->GetViewUtilities()) utilities->UpdateCameraPosition(control_);
         if (std::getenv("SC4_DEBUG")) {
             static int printed = 0, lastRotation = -1, lastZoom = -1;

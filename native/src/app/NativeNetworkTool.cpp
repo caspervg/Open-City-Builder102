@@ -1185,8 +1185,7 @@ public:
         manager->GetCursorPos(window, x, y);
         return true;
     }
-    // The graphics system object behind SL::spGS is not recovered; its two calls have nothing to reach here.
-    void GraphicsSystemUpdate() override {}
+    void FlushInputMessageQueue() override { sc4::GetGamePauseServices().flushInput(); }
 
 private:
     class TerrainView final : public sc4::INetworkInputToolTerrainView {

@@ -241,7 +241,7 @@ bool FshFile::DecodeRgba8(std::uint32_t index, std::vector<std::uint8_t>& rgba, 
 
 // The level walk of Windows 0x00800860: the levels follow each other, each starting on a multiple of 16 bytes from the first,
 // and each side halves until it is 1 texel (4 for the block formats: a smaller level still stores whole blocks).
-bool FshFile::DecodeLevels(std::uint32_t index, std::vector<FshLevel>& levels, std::uint32_t most) const {
+bool FshFile::DecodeLevels(std::uint32_t index, std::vector<FshLevel>& levels, std::uint32_t most, const LevelRewrite& rewrite) const {
     levels.clear();
     FshFrameInfo f;
     if (!GetFrame(index, f) || f.width <= 0 || f.height <= 0 || PixelWidthMul2(f.code) == 0) return false;
@@ -254,7 +254,14 @@ bool FshFile::DecodeLevels(std::uint32_t index, std::vector<FshLevel>& levels, s
         FshLevel out;
         out.width = width;
         out.height = height;
-        if (!DecodeTexels(f.code, f.pixels + offset, width, height, out.rgba)) break;
+        const std::uint8_t* stored = f.pixels + offset;
+        std::vector<std::uint8_t> rewritten;
+        if (rewrite) {
+            rewritten.assign(stored, stored + bytes);
+            rewrite(f.code, stored, bytes, rewritten.data());
+            stored = rewritten.data();
+        }
+        if (!DecodeTexels(f.code, stored, width, height, out.rgba)) break;
         levels.push_back(std::move(out));
         if (width == 1 && height == 1) break;
         offset += (bytes + 15) & ~std::size_t(15);

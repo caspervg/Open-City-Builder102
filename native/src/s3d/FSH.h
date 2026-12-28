@@ -7,6 +7,7 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <vector>
 
 namespace s3d {
@@ -42,7 +43,9 @@ public:
     // Decode a frame's top mip level to tightly packed RGBA8 (R first). False for unsupported codes.
     bool DecodeRgba8(std::uint32_t index, std::vector<std::uint8_t>& rgba, int& width, int& height) const;
     // Decode a frame's levels, the full size first: all the file holds, or `most`. False when not even the first decodes.
-    bool DecodeLevels(std::uint32_t index, std::vector<FshLevel>& levels, std::uint32_t most = 0xffffffffu) const;
+    // `rewrite`, when given, turns each level's stored bytes (code, source, byte count, destination) into the bytes to decode.
+    using LevelRewrite = std::function<void(std::uint32_t, const std::uint8_t*, std::size_t, std::uint8_t*)>;
+    bool DecodeLevels(std::uint32_t index, std::vector<FshLevel>& levels, std::uint32_t most = 0xffffffffu, const LevelRewrite& rewrite = {}) const;
 
 private:
     std::vector<std::uint8_t> data_;

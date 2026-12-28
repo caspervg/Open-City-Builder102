@@ -201,6 +201,11 @@ public:
             {g_manager, false, false}, {DecalOverlayManager(0), true, false}, {DecalOverlayManager(1), true, true}};
         static const bool pieceShadows = std::getenv("SC4_NOPIECESHADOWS") == nullptr;   // dev: leave the shadow decals out
         const bool snapshot = native::RenderBool(native::kRenderSnapshot);
+        // Windows 0x00739332: no shadow is drawn with RenderShadows off, and quality 2 or lower (or UseSecondStage off) takes the plain pass
+        // (0x00737870): the soft-edge mask alone through the shadowMatrix, at full strength wherever it falls. The game's own graphics
+        // rules only set the qualities 0, 3 and 5.
+        if (!native::RenderBool(native::kRenderShadows)) return;
+        const bool plain = g_host.RenderQuality() <= 2 || !native::RenderBool(native::kRenderUseSecondStage);
         for (const auto& layer : layers) {
           if (!layer.manager) continue;
           if (snapshot && layer.manager->IsDynamic()) continue;   // Windows DrawOverlays 0x00738a50: dynamic managers draw nothing in a snapshot
@@ -216,10 +221,10 @@ public:
             if (x1 <= x0 || z1 <= z0) continue;
             // DrawShadows: the strength falls off with the location of the rectangle's centre (land pass), and a faint shadow is skipped
             const cS3DVector2 centre{8.0f * static_cast<float>(overlay.rect.left + overlay.rect.right), 8.0f * static_cast<float>(overlay.rect.top + overlay.rect.bottom)};
-            const float strengthHere = std::clamp(layer.water ? strength : strength * service->ShadowFalloff(centre), 0.0f, 1.0f);
-            if (strengthHere < 0.05f) continue;
+            const float strengthHere = std::clamp(layer.water || plain ? strength : strength * service->ShadowFalloff(centre), 0.0f, 1.0f);
+            if (!plain && strengthHere < 0.05f) continue;
             const std::uint8_t overlayAlpha = static_cast<std::uint8_t>(strengthHere * 255.0f);
-            std::vector<Vertex>& triangles = byTexture[{dbg ? 0 : overlay.texture->GlTextureId(), overlayAlpha}];
+            std::vector<Vertex>& triangles = byTexture[{dbg ? 0 : plain ? MaskTexture() : overlay.texture->GlTextureId(), overlayAlpha}];
             // world position -> texture coordinates through a row-vector matrix (the texture transform of DrawShadows, which the
             // original applies to the camera-space position after the inverse view: the same as applying it to the world position)
             auto project = [](const cS3DMatrix4& m, float wx, float wy, float wz, float& u, float& v) {
@@ -231,7 +236,7 @@ public:
             auto vertex = [&](int x, int z) {
                 const float wx = x * 16.0f, wz = z * 16.0f, wy = layer.water ? std::max(g_terrain->GetAltitudeAtVertex(x, z), sea) : g_terrain->GetAltitudeAtVertex(x, z);
                 Vertex out{wx, wy, wz, {red ? std::uint8_t(255) : rgb[0], red ? std::uint8_t(0) : rgb[1], red ? std::uint8_t(0) : rgb[2], red ? std::uint8_t(255) : overlayAlpha}, 0, 0, 0, 0};
-                project(overlay.texMatrix, wx, wy, wz, out.u, out.v);
+                project(plain ? overlay.shadowMatrix : overlay.texMatrix, wx, wy, wz, out.u, out.v);
                 project(overlay.shadowMatrix, wx, wy, wz, out.u1, out.v1);
                 return out;
             };
@@ -257,7 +262,7 @@ public:
         context.SetTexCombiner(combiner, 0);
         // stage 1: the soft-edge mask (DrawShadows with a second stage: enable, texture, point filtering, clamp, combiner 0)
         static const bool useMask = std::getenv("SC4_NOSHADOWMASK") == nullptr;
-        const int mask = useMask && !dbg ? MaskTexture() : 0;
+        const int mask = useMask && !dbg && !plain ? MaskTexture() : 0;
         if (mask) {
             context.EnableTextureStateFlag(true, 1);
             context.SetTexture(mask, 1);
@@ -268,12 +273,12 @@ public:
         context.SetDepthOffset(std::getenv("SC4_SHADOWDEPTH") ? std::atoi(std::getenv("SC4_SHADOWDEPTH")) : 3);   // DrawShadows (0x10072aee0): 3, toward the camera like the decals' 2
         std::size_t total = 0;
         for (const auto& batch : byTexture) {
-            // The original tests tex.a * mask.a (the terrain vertices' alpha is 0xff) against threshold * a, a = strength * falloff;
-            // here a is also in the vertex alpha, so the same test is tex.a * mask.a * a >= threshold * a * a.
+            // Windows stage 0 (combiner 0x01030200 / 0x01020001) multiplies the texture's alpha by the shadow color's, a = strength * falloff,
+            // and the test compares the result with threshold * a; a is in the vertex alpha here.
             const float a = static_cast<float>(batch.first.second) / 255.0f;
-            if (threshold > 0.0f) context.SetAlphaFunc(6, threshold * a * a);
+            if (threshold > 0.0f) context.SetAlphaFunc(6, threshold * a);
             context.SetTexture(batch.first.first, 0);
-            context.SetTexWrapModes(3, 3, 0);   // DrawShadows: (flags & 10) != 0 ? 3 : 2; every shadow has flag 8, so 3: repeat (GD 2 is clamp, 3 repeat)
+            context.SetTexWrapModes(2, 2, 0);   // Windows 0x00736dbb: repeat only for an overlay with flag 2 (repeated decals); a shadow has flag 8 alone, so clamp
             for (std::size_t n = 0; n < batch.second.size(); n += 3000)
                 context.DrawPrims(0, 11, static_cast<int>(std::min<std::size_t>(3000, batch.second.size() - n)), batch.second.data() + n);
             total += batch.second.size();

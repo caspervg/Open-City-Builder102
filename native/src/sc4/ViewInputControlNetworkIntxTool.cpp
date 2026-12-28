@@ -212,7 +212,7 @@ bool cSC4ViewInputControlNetworkIntxTool::OnMouseMove(int x, int y, std::uint32_
         }
         UpdatePlacement(CellOf(position[0]), CellOf(position[2]));
     }
-    if (g_host) g_host->GraphicsSystemUpdate();
+    if (g_host) g_host->FlushInputMessageQueue();
     return false;
 }
 
