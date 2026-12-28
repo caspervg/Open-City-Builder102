@@ -135,6 +135,34 @@ public:
                 if (colStart[z] - 1 <= r.right && r.left <= colEnd[z] + 1) return true;   // a cell of margin: either end may be inclusive
             return false;
         };
+        // The original clips each row of a decal to the view's columns: a decal over a whole city goes through the cells in view.
+        const auto rowSpan = [&](int z, int& from, int& to) {
+            if (!cull) return;
+            if (z < rowBegin || z >= rowEnd) { to = from; return; }
+            from = std::max(from, static_cast<int>(colStart[z]) - 1);
+            to = std::min(to, static_cast<int>(colEnd[z]) + 2);
+        };
+        // A water manager's decal lies on the water surface: on a cell that is land at all four corners the original's water pass is
+        // under the terrain (a label goes to a land and a water manager both). The cells of a row that have water are found when the
+        // first water decal of this pass reaches the row, for all of them.
+        std::vector<std::vector<int>> waterCells(static_cast<std::size_t>(maxZ));
+        std::vector<bool> waterKnown(static_cast<std::size_t>(maxZ), false);
+        const auto waterRow = [&](int z) -> const std::vector<int>& {
+            std::vector<int>& row = waterCells[static_cast<std::size_t>(z)];
+            if (waterKnown[static_cast<std::size_t>(z)]) return row;
+            waterKnown[static_cast<std::size_t>(z)] = true;
+            int from = 0, to = maxX;
+            rowSpan(z, from, to);
+            if (from >= to) return row;
+            const auto land = [&](int x) { return g_terrain->GetAltitudeAtVertex(x, z) >= sea && g_terrain->GetAltitudeAtVertex(x, z + 1) >= sea; };
+            bool left = land(from);
+            for (int x = from; x < to; ++x) {
+                const bool right = land(x + 1);
+                if (!left || !right) row.push_back(x);
+                left = right;
+            }
+            return row;
+        };
         // kRenderSnapshot (the region view thumbnail's frames): Windows DrawOverlays 0x00738a50 draws nothing for a dynamic
         // manager (2 and 3), and DrawDecals 0x00736790 takes only the smooth decals (mask 0x91 instead of 0x11).
         const bool snapshot = native::RenderBool(native::kRenderSnapshot);
@@ -195,13 +223,7 @@ public:
                     return out;
                 };
                 triangles.clear();
-                for (int z = z0; z < z1; ++z)
-                    for (int x = x0; x < x1; ++x) {
-                        // a water manager's decal lies on the water surface: on a cell that is land at all four corners the
-                        // original's water pass is under the terrain (a label goes to a land and a water manager both)
-                        if (water && g_terrain->GetAltitudeAtVertex(x, z) >= sea && g_terrain->GetAltitudeAtVertex(x + 1, z) >= sea &&
-                            g_terrain->GetAltitudeAtVertex(x, z + 1) >= sea && g_terrain->GetAltitudeAtVertex(x + 1, z + 1) >= sea)
-                            continue;
+                const auto cell = [&](int x, int z) {
                         // the terrain's own two triangles of the cell (DrawRect, Windows 0x00735720, draws the terrain's mesh:
                         // its index table at 0x00752b48 picks the diagonal by the cell's flipped flag)
                         const Vertex a = vertex(x, z), b = vertex(x + 1, z), c = vertex(x, z + 1), d = vertex(x + 1, z + 1);
@@ -209,7 +231,18 @@ public:
                             triangles.insert(triangles.end(), {a, b, c, b, d, c});
                         else
                             triangles.insert(triangles.end(), {a, b, d, a, d, c});
+                };
+                for (int z = z0; z < z1; ++z) {
+                    int from = x0, to = x1;
+                    rowSpan(z, from, to);
+                    if (from >= to) continue;
+                    if (!water) {
+                        for (int x = from; x < to; ++x) cell(x, z);
+                        continue;
                     }
+                    const std::vector<int>& row = waterRow(z);
+                    for (auto it = std::lower_bound(row.begin(), row.end(), from); it != row.end() && *it < to; ++it) cell(*it, z);
+                }
                 if (triangles.empty()) continue;
                 if (!begun) {
                     context.ResetModelViewTransform();
