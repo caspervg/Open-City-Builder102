@@ -1118,7 +1118,8 @@ struct SplashHost final : sc4::ISplashScreenHost {
 // audio director is installed before the boot (NativeAudioDirector.cpp).
 bool gAudioWanted = false;
 bool gInteractive = false;   // a player's run (no --script / --shot): the startup alerts show their message box
-bool gQuit = false;   // ends the main loop (the window's close button, the game's own quit)
+bool gQuit = false;   // ends the main loop (the window's close button on the region screen, the game's own quit)
+bool gCloseRequested = false;   // the window's close button, until HandleCloseRequest has dealt with it
 
 // SC4_FRAMEPROF (stderr) / SC4_PERFLOG=<file>: milliseconds spent in each part of every frame, the time since the previous
 // frame began (it includes presenting and the window events), the draw count and the city view's scroll state.
@@ -1761,7 +1762,7 @@ double gWheel = 0;
 
 void HandleEvent(const SDL_Event& e) {
     switch (e.type) {
-    case SDL_EVENT_QUIT: case SDL_EVENT_WINDOW_CLOSE_REQUESTED: gQuit = true; break;
+    case SDL_EVENT_QUIT: case SDL_EVENT_WINDOW_CLOSE_REQUESTED: gCloseRequested = true; break;
     case SDL_EVENT_WINDOW_FOCUS_GAINED: case SDL_EVENT_WINDOW_FOCUS_LOST:
         if (gScripted && e.window.data1 != kScriptedFocus) {
             std::printf("focus: the window's real focus %s ignored (a scenario run: the focus verb sets it)\n", e.type == SDL_EVENT_WINDOW_FOCUS_GAINED ? "gain" : "loss");
@@ -1828,6 +1829,24 @@ void HandleEvent(const SDL_Event& e) {
 void PumpEvents() {
     SDL_Event e;
     while (SDL_PollEvent(&e)) HandleEvent(e);
+}
+
+// Closing the window with a city open asks the game's own quit question, so the city can be saved or the close canceled. It
+// waits while a dialog is open, a mouse button is down or the city's windows are locked. Without a city, and in a scenario
+// run, the game ends.
+void HandleCloseRequest(bool endScripted = true) {
+    if (!gCloseRequested) return;
+    cSC4App* app = native::BootApplication();
+    if ((gScripted && endScripted) || !app || !app->GetCity() || !gMgr || !gMgr->modalDialogs) {
+        gCloseRequested = false;
+        gQuit = true;
+        return;
+    }
+    if (!native::PopupDialogsSafe()) return;
+    gCloseRequested = false;
+    SDL_RaiseWindow(gWindow);
+    app->RequestQuit(true, false);
+    gCloseRequested = false;   // closes clicked while the question was open
 }
 
 // "token:frames,..." city view input (the SC4_INPUT variable and the scenario `input` command).
@@ -2070,10 +2089,12 @@ int RunScenario(const std::string& path) {
                     while (ScriptNowMs() < end) { Frame(); Nap(); }
                 }
             }
-        } else if (command == "sdldrag") {   // sdldrag X0 Y0 X1 Y1: a real SDL left-button drag (window points) as tools/obinput.c's
+        } else if (command == "sdldrag") {   // sdldrag X0 Y0 X1 Y1 [HOLDMS]: a real SDL left-button drag (window points) as tools/obinput.c's
             // `drag` gives the original: pressed at the start, 30 moves 30 ms apart to the end, released 100 ms later
+            // (HOLDMS: the button stays down that long at the end with small moves, so a drag to the edge scrolls the view)
             float x0 = 0, y0 = 0, x1 = 0, y1 = 0;
-            words >> x0 >> y0 >> x1 >> y1;
+            int holdMs = 0;
+            words >> x0 >> y0 >> x1 >> y1 >> holdMs;
             const auto push = [&](SDL_EventType type, float px, float py) {
                 SDL_Event e{};
                 e.type = type;
@@ -2090,6 +2111,8 @@ int RunScenario(const std::string& path) {
             push(SDL_EVENT_MOUSE_MOTION, x0, y0); hold(80);
             push(SDL_EVENT_MOUSE_BUTTON_DOWN, x0, y0);
             for (int step = 1; step <= 30; ++step) { hold(30); push(SDL_EVENT_MOUSE_MOTION, x0 + (x1 - x0) * step / 30, y0 + (y1 - y0) * step / 30); }
+            const double holdEnd = ScriptNowMs() + holdMs;
+            for (int step = 0; holdMs > 0 && ScriptNowMs() < holdEnd; ++step) { hold(60); push(SDL_EVENT_MOUSE_MOTION, x1, y1 + float(step % 2 ? 0 : 2)); }
             hold(100);
             push(SDL_EVENT_MOUSE_BUTTON_UP, x1, y1);
             for (int i = 0; i < 5; ++i) { PumpEvents(); Frame(); Nap(); }
@@ -3494,6 +3517,12 @@ int RunScenario(const std::string& path) {
         } else if (command == "citystate") {   // citystate [TAG]: the city's date, funds and residential population
             std::string tag; words >> tag;
             native::CityStateReport(tag);
+        } else if (command == "closewindow") {   // the window's close button, answered as in a player's run
+            SDL_Event e{};
+            e.type = SDL_EVENT_WINDOW_CLOSE_REQUESTED;
+            HandleEvent(e);
+            HandleCloseRequest(false);
+            std::printf("closewindow: %s\n", gCloseRequested ? "waiting" : gQuit ? "the game ends" : "asked");
         } else if (command == "savecity") {   // savecity: what the Save menu item does (cSC4App::RequestSaveCity) without the "saved" message box
             cSC4App* app = native::BootApplication();
             std::printf("savecity: %s\n", app && app->RequestSaveCity(false, false) ? "saved" : "not saved");
@@ -4509,6 +4538,8 @@ int main(int argc, char** argv) {
     int n = 0;
     while (!gQuit) {
         PumpEvents();
+        HandleCloseRequest();
+        if (gQuit) break;
         Frame();
         Present();
         if (frames > 0 && ++n >= frames) break;
