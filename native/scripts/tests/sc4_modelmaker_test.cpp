@@ -857,7 +857,7 @@ struct FakeHost final : sc4::IModelMakerHost {
     }
     cISC4OccupantManager* OccupantManager() override { return occupantManager; }
     cISC4LotManager* LotManager() override { return lotManager; }
-    cIGZUnknown* BuildingDevelopmentSim() override { return nullptr; }
+    cIGZUnknown* LotDeveloper() override { return nullptr; }
     cIGZUnknown* Terrain() override { return nullptr; }
     cIGZUnknown* ViewUtilities() override { return nullptr; }
 };

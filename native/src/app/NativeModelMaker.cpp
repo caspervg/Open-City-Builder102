@@ -879,7 +879,7 @@ public:
         lots->Release();   // the city keeps it; the model maker takes its own reference
         return lots;
     }
-    cIGZUnknown* BuildingDevelopmentSim() override { return CurrentCity() ? CurrentCity()->GetComponent(sc4::CityComponent::BuildingDevelopmentSimulator) : nullptr; }
+    cIGZUnknown* LotDeveloper() override { return CurrentCity() ? CurrentCity()->GetComponent(sc4::CityComponent::LotDeveloper) : nullptr; }
     cIGZUnknown* Terrain() override { return CurrentCity() ? CurrentCity()->GetComponent(sc4::CityComponent::Terrain) : nullptr; }
     // CreateOccupantShadow i386 0x0024696c: the render property kShadowQuality (int 12; the Graphic Options shadow setting, through
     // Graphics Rules.sgr). Dev override SC4_SHADOWQ.
