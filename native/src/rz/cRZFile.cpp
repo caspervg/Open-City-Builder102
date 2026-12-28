@@ -220,8 +220,7 @@ std::uint32_t cRZFile::Length() {
         if (end >= 0) {
             ::lseek(fd_, current, SEEK_SET);
             if (writeFill_ == 0) return static_cast<std::uint32_t>(end);
-            if (position_ < end) return static_cast<std::uint32_t>(end);
-            return static_cast<std::uint32_t>(position_);
+            return static_cast<std::uint32_t>(std::max(end, writeFileOffset_ + writeFill_));
         }
     }
     NoteErrno();
@@ -249,10 +248,16 @@ std::uint32_t cRZFile::Seek(int offset, int origin) {
     if (origin != 0 && origin != 2) {
         if (origin != 1) return static_cast<std::uint32_t>(Position());
         // Relative seek: honour buffered (logical) position when it differs from the descriptor's.
-        bool same = fdPosition_ == position_;
+        bool same = fdPosition_ == position_ && writeFill_ == 0;
         int base = same ? 0 : position_;
         origin = same ? 1 : 0;
         offset += base;
+    }
+    // The original empties the write buffer at every seek (Windows 0x0091895a). A save goes back into each object it writes to fill
+    // in its size and checksum: a place that is still in the buffer is reached without writing it out.
+    if (origin == 0 && InWriteBuffer(offset)) {
+        position_ = offset;
+        return static_cast<std::uint32_t>(offset);
     }
     FlushWriteBuffer();
     int result = static_cast<int>(::lseek(fd_, offset, origin));
@@ -298,9 +303,17 @@ bool cRZFile::FillReadBuffer() {
 bool cRZFile::ReadWithCount(void* destination, std::uint32_t& count) {
     if (!open_) return false;
     if (count == 0) return true;
-    if (writeFill_ != 0) FlushWriteBuffer();
-
     auto* out = static_cast<std::uint8_t*>(destination);
+    if (InWriteBuffer(position_) && count <= static_cast<std::uint32_t>(writeFileOffset_ + writeFill_ - position_)) {
+        std::memcpy(out, writeBuffer_.data() + (position_ - writeFileOffset_), count);
+        position_ += static_cast<int>(count);
+        return true;
+    }
+    if (writeFill_ != 0) {
+        FlushWriteBuffer();
+        if (!SyncDescriptor()) return false;
+    }
+
     if (readBufferSize_ == 0) {  // unbuffered
         ssize_t n = ::read(fd_, out, count);
         bool ok = static_cast<int>(n) != -1;
@@ -354,9 +367,28 @@ bool cRZFile::Write(const void* source, std::uint32_t byteCount) {
     return ok && count == byteCount;
 }
 
+// After the buffer is written out the descriptor stands at its end, the position may be inside it.
+bool cRZFile::SyncDescriptor() {
+    if (fdPosition_ == position_) return true;
+    if (static_cast<int>(::lseek(fd_, position_, SEEK_SET)) != position_) {
+        NoteErrno();
+        return false;
+    }
+    fdPosition_ = position_;
+    return true;
+}
+
 bool cRZFile::FillWriteBuffer(const std::uint8_t* data, int count) {
     bool ok = true;
     if (count <= 0) return ok;
+    if (writeFill_ != 0 && position_ != writeFileOffset_ + writeFill_) {   // a seek went back into the buffer
+        const int at = position_ - writeFileOffset_;
+        const int inside = std::min(count, writeFill_ - at);
+        std::memcpy(writeBuffer_.data() + at, data, static_cast<std::size_t>(inside));
+        data += inside;
+        count -= inside;
+        if (count == 0) return ok;
+    }
     if (writeBuffer_.empty()) writeBuffer_.resize(writeBufferSize_);
     if (writeFill_ == 0) writeFileOffset_ = fdPosition_;
     int capacity = static_cast<int>(writeBufferSize_);
@@ -414,7 +446,7 @@ bool cRZFile::WriteWithCount(const void* source, std::uint32_t& count) {
 bool cRZFile::Flush() {
     if (!open_) return false;
     FlushWriteBuffer();
-    return !writeFailed_;
+    return SyncDescriptor() && !writeFailed_;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -510,7 +542,10 @@ bool cRZFile::SetBuffering(std::uint32_t readSize, std::uint32_t writeSize) {
     if (!readBuffer_.empty()) readBuffer_.resize(r);
 
     std::uint32_t w = NormalizeBufferSize(writeSize);
-    if (w < writeBufferSize_) FlushWriteBuffer();
+    if (w < writeBufferSize_) {
+        FlushWriteBuffer();
+        if (open_) SyncDescriptor();
+    }
     writeBufferSize_ = w;
     if (!writeBuffer_.empty()) writeBuffer_.resize(w);
     return true;

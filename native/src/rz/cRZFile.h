@@ -109,6 +109,8 @@ public:
 
 private:
     bool FlushWriteBuffer();
+    bool InWriteBuffer(int position) const { return writeFill_ != 0 && writeFileOffset_ <= position && position <= writeFileOffset_ + writeFill_; }
+    bool SyncDescriptor();
     bool FillReadBuffer();
     bool FillWriteBuffer(const std::uint8_t* data, int count);
     void NoteErrno();

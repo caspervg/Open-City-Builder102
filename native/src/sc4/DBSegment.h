@@ -23,6 +23,8 @@
 #include "sc4/CommonIIDs.h"
 #include <cstdint>
 #include <map>
+#include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "gz/cGZDBSegmentPackedFile.h"
@@ -234,7 +236,11 @@ private:
     struct cClassInfo {
         std::uint32_t expected = 0;   // count in the class table (load) — +0x28
         std::uint32_t actual = 0;     // objects registered this session — +0x2c
-        std::map<std::uint64_t, cRZAutoRefCount<cIGZSerializable>> objects;
+        std::map<std::uint64_t, cRZAutoRefCount<cIGZSerializable>> objects;   // loading: the objects read so far
+        // Saving: the objects in the order they were first named, which is the order of their ids (WriteIdOf counts up), and
+        // the first one not written yet. The original keeps them in two sorted maps.
+        std::vector<std::pair<std::uint32_t, cRZAutoRefCount<cIGZSerializable>>> named;
+        std::size_t written = 0;
     };
     void Reset();
     bool GetCRC(cIGZPersistDBSerialRecord* record, std::uint32_t length, std::uint32_t& crc);
@@ -245,8 +251,6 @@ private:
     // does not fit, so each object gets the next number of this save instead (unique and non-zero, all a reader needs).
     std::uint32_t WriteIdOf(const cIGZSerializable* object);
 
-    bool collecting_ = false;                       // +0x18: save pass active
-    std::map<std::uint32_t, cClassInfo> pending_;   // +0x20: objects still to be written
     std::map<std::uint32_t, cClassInfo> classes_;   // +0x38: every class seen
     int mode_ = 0;                                  // +0x50
     int totalObjects_ = 0;                          // +0x54
@@ -256,7 +260,7 @@ private:
     // made a cycle when the packed file's compaction reopened the segment inside Close, leaking the segment per save.
     cISC4DBSegment* segment_ = nullptr;
     std::vector<unsigned char> crcBuffer_;          // +0x68
-    std::map<const cIGZSerializable*, std::uint32_t> writeIds_;   // the port's save ids (see WriteIdOf)
+    std::unordered_map<const cIGZSerializable*, std::uint32_t> writeIds_;   // the port's save ids (see WriteIdOf)
     ISerializableFactory* factory_;
     std::uint32_t refCount_ = 0;
 };

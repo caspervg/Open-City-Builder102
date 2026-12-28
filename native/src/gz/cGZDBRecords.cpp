@@ -10,6 +10,7 @@
 
 namespace {
 constexpr std::uint32_t kInitialSpillSize = 2000001;   // constructor: records of at least this size
+constexpr std::uint32_t kTempFileBuffer = 0x10000;     // the original leaves the default 0x200
 constexpr std::uint32_t kWriteSpillSize = 2000000;     // SetFieldVoid: position+length reaching this
 }
 
@@ -148,6 +149,7 @@ cGZDBWriteRecordPackedFile::cGZDBWriteRecordPackedFile(std::uint32_t fileOffset,
         if (cRZFile::MakeTempPathName(path, nullptr)) {
             tempFile_ = new cRZFile(path);
             tempFile_->AddRef();
+            tempFile_->SetBuffering(kTempFileBuffer, kTempFileBuffer);
             bool ok = tempFile_->Open(3, 3, 1);
             if (ok) {
                 std::vector<std::uint8_t> chunk(0x4000);
@@ -160,7 +162,7 @@ cGZDBWriteRecordPackedFile::cGZDBWriteRecordPackedFile(std::uint32_t fileOffset,
                     wrote = tempFile_->Write(chunk.data(), n);
                     done += n;
                 }
-                if (ok && wrote) tempFile_->SeekToPosition(0);
+                if (ok && wrote && tempFile_->Flush()) tempFile_->SeekToPosition(0);
                 else ok = false;
             }
             if (!ok) DiscardTemporaryFile();
@@ -168,7 +170,7 @@ cGZDBWriteRecordPackedFile::cGZDBWriteRecordPackedFile(std::uint32_t fileOffset,
     }
     if (!tempFile_) {
         buffer_.resize(size);
-        packed_->ReadFileSpan(buffer_.data(), fileOffset, size);
+        readFailed_ = !packed_->ReadFileSpan(buffer_.data(), fileOffset, size);
     }
 }
 
@@ -202,10 +204,11 @@ bool cGZDBWriteRecordPackedFile::SpillToTemporaryFile() {
     if (!cRZFile::MakeTempPathName(path, nullptr)) return false;
     tempFile_ = new cRZFile(path);
     tempFile_->AddRef();
+    tempFile_->SetBuffering(kTempFileBuffer, kTempFileBuffer);
     if (!tempFile_->Open(3, 3, 1)) { DiscardTemporaryFile(); return false; }
     tempFile_->SeekToPosition(0);
     tempFile_->SetLength(0);
-    if (!tempFile_->Write(buffer_.data(), static_cast<std::uint32_t>(buffer_.size()))) {
+    if (!tempFile_->Write(buffer_.data(), static_cast<std::uint32_t>(buffer_.size())) || !tempFile_->Flush()) {
         DiscardTemporaryFile();
         return false;
     }
@@ -259,10 +262,10 @@ bool cGZDBWriteRecordPackedFile::SetFieldVoid(const void* source, std::uint32_t 
     if (static_cast<std::int32_t>(position_ + byteCount) >= static_cast<std::int32_t>(kWriteSpillSize) &&
         !triedSpill_) {
         if (SpillToTemporaryFile()) {
-            tempFile_->Write(source, byteCount);
+            const bool wrote = tempFile_->Write(source, byteCount);
             buffer_.clear();
             position_ = 0;
-            return true;
+            return wrote;
         }
     }
     const auto* bytes = static_cast<const std::uint8_t*>(source);
@@ -283,6 +286,8 @@ bool cGZDBWriteRecordPackedFile::WriteRecordToParent(std::uint32_t fileOffset, s
         std::uint32_t n = std::min<std::uint32_t>(size, static_cast<std::uint32_t>(buffer_.size()));
         return packed_->WriteFileSpan(buffer_.data(), fileOffset, n);
     }
+    // a write the disk refused left the file short or with old bytes: the record is not stored, and the save fails
+    if (!tempFile_->Flush()) return false;
     std::uint32_t saved = static_cast<std::uint32_t>(tempFile_->Position());
     std::vector<std::uint8_t> chunk(0x4000);
     tempFile_->SeekToPosition(0);

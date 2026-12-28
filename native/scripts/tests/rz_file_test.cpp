@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cassert>
 #include <cstdio>
 #include <cstring>
@@ -186,6 +187,49 @@ int main() {
         CHECK(!h->QueryInterface(0x12345, &q));
         h->Release();
         CHECK(h->Release() == 0);
+    }
+    {   // random writes, seeks and reads against a copy in memory: a seek back into the write buffer does not lose or move bytes
+        for (std::uint32_t size : {16u, 64u, 512u}) {
+            cRZFile f(base.c_str());
+            CHECK(f.Open(3, 1, 1) && f.SetBuffering(size, size));
+            std::string model;
+            std::size_t at = 0;
+            std::uint32_t seed = 12345 + size;
+            const auto next = [&](std::uint32_t n) { seed = seed * 1103515245u + 12345u; return (seed >> 8) % n; };
+            bool same = true;
+            for (int step = 0; step < 20000 && same; ++step) {
+                const std::uint32_t what = next(10);
+                if (what < 5) {
+                    std::string bytes(1 + next(size * 2), char('a' + next(26)));
+                    same = f.Write(bytes.data(), std::uint32_t(bytes.size()));
+                    if (model.size() < at + bytes.size()) model.resize(at + bytes.size());
+                    model.replace(at, bytes.size(), bytes);
+                    at += bytes.size();
+                } else if (what < 7) {
+                    at = model.empty() ? 0 : next(2) ? model.size() - next(std::uint32_t(std::min<std::size_t>(model.size(), size))) : next(std::uint32_t(model.size()));
+                    same = f.Seek(int(at), 0) == at;
+                } else if (what == 7) {
+                    const int back = -int(next(std::uint32_t(std::min<std::size_t>(at, size)) + 1));
+                    at += back;
+                    same = f.Seek(back, 1) == at;
+                } else if (what == 8 && at < model.size()) {
+                    std::string got(1 + next(std::uint32_t(std::min<std::size_t>(model.size() - at, size * 2))), '\0');
+                    same = f.Read(got.data(), std::uint32_t(got.size())) && model.compare(at, got.size(), got) == 0;
+                    at += got.size();
+                } else if (next(8) == 0) {
+                    same = f.Flush();
+                }
+                same = same && std::size_t(f.Position()) == at && f.Length() == model.size();
+                if (!same) std::printf("buffer %u step %d op %u\n", size, step, what);
+            }
+            CHECK(same);
+            CHECK(f.Close() && !f.WriteFailed());
+            cRZFile back(base.c_str());
+            std::string got(model.size(), '\0');
+            CHECK(back.Open(1, 2, 1) && back.Length() == model.size() && back.Read(got.data(), std::uint32_t(got.size())) && got == model);
+            back.Close();
+            back.Remove();
+        }
     }
 #ifdef __linux__
     {   // a full disk (/dev/full answers every write with ENOSPC): the failure is remembered through Flush and Close

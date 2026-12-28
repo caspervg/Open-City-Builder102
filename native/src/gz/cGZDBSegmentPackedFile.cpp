@@ -97,6 +97,7 @@ bool cGZDBSegmentPackedFile::Open(bool read, bool write) {
     recordWriteFailed_ = false;
     FileChanged();
     file_.SetPath(path_);
+    if (write) file_.SetBuffering(readBuffering_, writeBuffering_ == 0xffffffffu ? 0x10000u : writeBuffering_);   // the original leaves the default 0x200
     if (!file_.Open(static_cast<int>(openFlags_), write ? 3 : 2, 1)) {
         openFlags_ = 0;
         return false;
@@ -636,7 +637,14 @@ bool cGZDBSegmentPackedFile::DoOpenRecordForWrite(const cGZPersistResourceKey& k
 
     cGZPersistDBSerialRecord* record;
     if (compressed_.find(key) == compressed_.end()) {
-        record = new cGZDBWriteRecordPackedFile(it->second.offset, it->second.size, key, this, true);
+        auto* stored = new cGZDBWriteRecordPackedFile(it->second.offset, it->second.size, key, this, true);
+        if (stored->ReadFailed()) {   // the original goes on with zeros in place of the stored bytes
+            stored->AddRef();
+            stored->DoPostClose();
+            stored->Release();
+            return false;
+        }
+        record = stored;
     } else {
         std::vector<std::uint8_t> plain;
         if (!DecompressRecord(it->second.offset, it->second.size, plain)) return false;

@@ -86,6 +86,7 @@ public:
 
     // Copies the record into the segment at [fileOffset, fileOffset+size).
     bool WriteRecordToParent(std::uint32_t fileOffset, std::uint32_t size);
+    bool ReadFailed() const { return readFailed_; }
 
 private:
     bool SpillToTemporaryFile();
@@ -95,5 +96,6 @@ private:
     std::vector<std::uint8_t> buffer_;
     std::uint32_t position_ = 0;
     cRZFile* tempFile_ = nullptr;
+    bool readFailed_ = false;   // the stored bytes could not be read: what the record holds is not the record
     bool triedSpill_ = false;
 };

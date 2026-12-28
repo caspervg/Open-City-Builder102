@@ -322,8 +322,6 @@ std::uint32_t cSC4COMSerializer::Release() {
 }
 
 void cSC4COMSerializer::Reset() {
-    collecting_ = false;
-    pending_.clear();
     classes_.clear();
     totalObjects_ = 0;
     classesLoaded_ = false;
@@ -393,12 +391,10 @@ bool cSC4COMSerializer::OnSetGZSerializable(const cIGZSerializable* object, std:
         classIt = classes_.emplace(classId, cClassInfo{}).first;
     }
     cClassInfo& info = classIt->second;
-    if (info.objects.find(id) != info.objects.end()) return true;   // already registered
-    cRZAutoRefCount<cIGZSerializable>& slot = info.objects[id];
+    if (!info.named.empty() && id <= info.named.back().first) return true;   // already registered: a new object's id is the highest
+    info.named.emplace_back(static_cast<std::uint32_t>(id), const_cast<cIGZSerializable*>(object));
     ++info.actual;
     ++totalObjects_;
-    slot = const_cast<cIGZSerializable*>(object);
-    if (collecting_) pending_[classId].objects[id] = slot;
     return true;
 }
 
@@ -410,6 +406,12 @@ bool cSC4COMSerializer::OnGetGZSerializable(cIGZSerializable** out, std::uint64_
     auto objectIt = info.objects.find(id);
     if (objectIt != info.objects.end()) {
         *out = objectIt->second.get();
+        (*out)->AddRef();
+        return true;
+    }
+    const auto named = std::lower_bound(info.named.begin(), info.named.end(), id, [](const auto& entry, std::uint64_t value) { return entry.first < value; });
+    if (named != info.named.end() && named->first == id) {   // a stream that is being saved
+        *out = named->second.get();
         (*out)->AddRef();
         return true;
     }
@@ -501,6 +503,9 @@ bool cSC4COMSerializer::LoadClassObjects(std::uint32_t version) {
     versionVariant->Release();
     if (mode_ != 1 || classesLoaded_) return false;
 
+    // the debug switches, read once: a large city has hundreds of thousands of objects
+    const bool debug = std::getenv("SC4_DEBUG") != nullptr, dumpFail = std::getenv("SC4_DUMPFAIL") != nullptr;
+    const char* const dumpFull = std::getenv("SC4_DUMPFULL");   // a directory, or /tmp for any other value
     bool result = false;
     cISC4DBSegmentIStream* table = nullptr;
     const cGZPersistResourceKey tableKey{kClassTableType, kClassObjectGroup, 0};
@@ -567,25 +572,24 @@ bool cSC4COMSerializer::LoadClassObjects(std::uint32_t version) {
                             cIGZSerializable* object = nullptr;
                             if (OnGetGZSerializable(&object, id, classId)) {
                                 std::string peek;   // SC4_DUMPFAIL: the first payload bytes, taken before the read can put the stream in error
-                                if (std::getenv("SC4_DUMPFAIL")) {
+                                if (dumpFail) {
                                     const std::uint32_t at = record->GetPosition();
                                     char text[8];
                                     for (int k = 0; k < 96 && at + k < position + size; ++k) { std::uint8_t b = 0; stream->GetUint8(b); std::snprintf(text, sizeof text, " %02x", b); peek += text; }
                                     record->SeekAbsolute(at);
                                 }
                                 std::string whole;   // SC4_DUMPFULL: the whole payload, kept to write out when the read fails
-                                if (std::getenv("SC4_DUMPFULL")) {
+                                if (dumpFull) {
                                     const std::uint32_t at = record->GetPosition();
                                     for (std::uint32_t k = at; k < position + size; ++k) { std::uint8_t b = 0; stream->GetUint8(b); whole.push_back(char(b)); }
                                     record->SeekAbsolute(at);
                                 }
                                 const bool readOk = object->Read(*stream);
-                                if (std::getenv("SC4_DEBUG") && (!readOk || stream->GetError() || record->GetPosition() != position + size))
+                                if (debug && (!readOk || stream->GetError() || record->GetPosition() != position + size))
                                     std::fprintf(stderr, "LoadClassObjects: class %08x object %u read %s, error %d, consumed %d of %u\n", classId, info.expected - n, readOk ? "ok" : "FAILED", int(stream->GetError()), int(record->GetPosition()) - int(position), size);
                                 if (!whole.empty() && (!readOk || record->GetPosition() != position + size)) {
-                                    const char* dir = std::getenv("SC4_DUMPFULL");   // a directory, or /tmp for any other value
                                     char name[512];
-                                    std::snprintf(name, sizeof name, "%s/payload_%08x.bin", dir[0] == '/' ? dir : "/tmp", classId);
+                                    std::snprintf(name, sizeof name, "%s/payload_%08x.bin", dumpFull[0] == '/' ? dumpFull : "/tmp", classId);
                                     if (FILE* f = std::fopen(name, "wb")) { std::fwrite(whole.data(), 1, whole.size(), f); std::fclose(f); }
                                 }
                                 if (!readOk && !peek.empty()) std::fprintf(stderr, "payload %08x:%s\n", classId, peek.c_str());
@@ -619,10 +623,6 @@ bool cSC4COMSerializer::SaveClassObjects() {
     if (mode_ != 2 || saved_) return true;
     if (!classesLoaded_ && classes_.empty()) return true;
 
-    collecting_ = true;
-    pending_.clear();
-    for (auto& [classId, info] : classes_) pending_[classId] = info;   // every registered object is pending
-
     std::int32_t savedCount = 0;
     std::int32_t processed = 0;
     bool failed = false;
@@ -632,8 +632,8 @@ bool cSC4COMSerializer::SaveClassObjects() {
         // and the records closed in the order they were opened (the original closes each as it is written; the file is
         // the same, a closed record's place depends only on the order of the closes).
         std::vector<cISC4DBSegmentOStream*> opened;
-        for (auto& [classId, info] : pending_) {
-            if (info.objects.empty()) continue;
+        for (auto& [classId, info] : classes_) {
+            if (info.written == info.named.size()) continue;
             cISC4DBSegmentOStream* stream = nullptr;
             const cGZPersistResourceKey key{classId, kClassObjectGroup, 0};
             if (!segment_->OpenOStream(key, &stream, false)) {
@@ -641,15 +641,15 @@ bool cSC4COMSerializer::SaveClassObjects() {
                 break;
             }
             cIGZPersistDBSerialRecord* record = stream->GetRecord();
-            // objects written below may register further objects into pending_ (and into this map)
-            while (!info.objects.empty()) {
-                auto it = info.objects.begin();
-                const std::uint64_t id = it->first;
-                cRZAutoRefCount<cIGZSerializable> object = it->second;
+            // objects written below may register further objects, of this class and of others
+            while (info.written != info.named.size()) {
+                const std::uint32_t id = info.named[info.written].first;
+                cRZAutoRefCount<cIGZSerializable> object = info.named[info.written].second;
+                ++info.written;
                 const std::uint32_t start = record->GetPosition();
                 stream->SetUint32(0);
                 stream->SetUint32(0);
-                stream->SetUint32(static_cast<std::uint32_t>(id));   // Windows 0x005d3de0: a 32-bit id
+                stream->SetUint32(id);   // Windows 0x005d3de0: a 32-bit id
                 if (!object->Write(*stream)) {
                     record->SeekAbsolute(start);
                 } else {
@@ -661,15 +661,15 @@ bool cSC4COMSerializer::SaveClassObjects() {
                     std::uint32_t span = size - 8;
                     if (span > kMaxCrcSpan - 1) span = kMaxCrcSpan;
                     std::uint32_t crc = 0;
-                    GetCRC(record, span, crc);
+                    // the original stores a checksum of 0 for an object it cannot read back, which the next load refuses
+                    if (!GetCRC(record, span, crc)) failed = true;
                     record->SeekAbsolute(start + 4);
                     stream->SetUint32(crc);
                     record->SeekAbsolute(end);
                     ++savedCount;
                 }
-                info.objects.erase(id);
                 ++processed;
-                if (stream->GetError()) {
+                if (failed || stream->GetError()) {
                     segment_->CloseOStream(stream);
                     failed = true;
                     break;
@@ -692,7 +692,6 @@ bool cSC4COMSerializer::SaveClassObjects() {
     }
     if (failed) return false;
 
-    collecting_ = false;
     cISC4DBSegmentOStream* table = nullptr;
     const cGZPersistResourceKey tableKey{kClassTableType, kClassObjectGroup, 0};
     bool ok = segment_->OpenOStream(tableKey, &table, true);
