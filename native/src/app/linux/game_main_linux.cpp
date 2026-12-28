@@ -1567,8 +1567,7 @@ bool Boot() {
             preferences[sc4::kPrefsCloudsVisible] = 1;
             preferences[sc4::kPrefsEdgeScrollEnabled] = 1;
         }
-        cISC4Nation* nation = native::CreateNation();
-        app->SetNation(nation);
+        cISC4Nation* nation = native::CreateNation(*app);
         if (const char* wanted = std::getenv("SC4_REGION")) {   // development: open this region's folder (the boot picks the first one listed)
             for (std::uint32_t i = 0; i < nation->GetRegionCount(); ++i) {
                 cISC4Region* region = nation->GetRegion(i);

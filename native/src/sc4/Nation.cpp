@@ -5,6 +5,8 @@
 #include <cstdio>
 
 #include <cstring>
+#include <filesystem>
+#include <string>
 
 #include "gz/cGZDate.h"
 #include "rz/cRZDirectory.h"
@@ -23,6 +25,20 @@ cRZString RegionDirectoryName(cISC4Region* region) {
     return name ? cRZString(*name) : cRZString();
 }
 
+
+// The folder called `name` below `parent` as it is spelled on the disk. The tutorial registry gives its folder names in
+// lower case and the original's file system ignores case; on one that doesn't, the folder is looked up.
+cRZString FolderNameOnDisk(const cRZString& parent, const cRZString& name) {
+    cRZString exact(parent);
+    exact.AppendString(name);
+    if (cRZDirectory::DoesDirectoryExist(exact)) return name;
+    std::error_code error;
+    for (const auto& entry : std::filesystem::directory_iterator(parent.ToChar(), error)) {
+        const cRZString candidate(entry.path().filename().string().c_str());
+        if (entry.is_directory(error) && candidate.IsEqualToStringRef(name, false)) return candidate;
+    }
+    return name;
+}
 }  // namespace
 
 INationHost* NationHost() { return g_host; }
@@ -542,7 +558,8 @@ void cSC4Nation::ResetTutorialCities() {
 
         bool created = false;
         if (!region) {
-            region = GetRegion(AddNewRegion(directory));
+            index = static_cast<int>(AddNewRegion(directory));
+            region = GetRegion(static_cast<std::uint32_t>(index));
             if (!region) {
                 failed = true;
                 break;
@@ -561,7 +578,7 @@ void cSC4Nation::ResetTutorialCities() {
             h->DataDirectory(source);
             source.AppendChars("Regions", 7);
             source.AppendChars("/", 1);
-            source.AppendString(directory);
+            source.AppendString(FolderNameOnDisk(source, directory));
             source.AppendChars("/", 1);
 
             cRZDirectory sourceDirectory(source, false, false, false);
@@ -580,7 +597,7 @@ void cSC4Nation::ResetTutorialCities() {
             }
         }
 
-        region->Shutdown();
+        SetActiveRegion(static_cast<std::uint32_t>(index));   // MoveCity saves the cities in the active region's directory
 
         std::list<NationTutorialItem> items;
         h->TutorialItems(items, region);

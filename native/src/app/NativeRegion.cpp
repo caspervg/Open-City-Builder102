@@ -914,9 +914,10 @@ void NativeNeighborsReport(bool propose) {
     }
 }
 
-cISC4Nation* CreateNation() {
+cISC4Nation* CreateNation(cSC4App& app) {
     auto* nation = new cSC4Nation();
     nation->AddRef();
+    app.SetNation(nation);   // before Init: the first start moves the tutorial cities, and their save path comes from the app's active region
     nation->Init();
     return nation;
 }

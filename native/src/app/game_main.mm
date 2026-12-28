@@ -506,8 +506,7 @@ bool Boot() {
             preferences[sc4::kPrefsCloudsVisible] = 1;
             preferences[sc4::kPrefsEdgeScrollEnabled] = 1;
         }
-        cISC4Nation* nation = native::CreateNation();
-        app->SetNation(nation);
+        cISC4Nation* nation = native::CreateNation(*app);
         std::printf("nation: regions dir \"%s\"\n", cSC4Nation::msRegionDirectory.ToChar());
         std::printf("nation: %u regions, active %d\n", nation->GetRegionCount(), nation->GetActiveRegionIndex());
         if (std::getenv("SC4_DEBUG")) {
