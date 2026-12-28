@@ -2,6 +2,7 @@
 // forwarding each IAutomataAutomaton / ITrafficAutomataAutomaton slot to the automaton's method at the same original vtable
 // offset (the offsets are the interface's comments in sc4/AutomataManager.h and TrafficAutomataManager.h).
 #include "app/NativeAutomataViews.h"
+#include "app/NativeOccupantViews.h"
 #include "sc4/Vehicle.h"
 #include "platform/Unwired.h"
 #include "sc4/AutomataStates.h"
@@ -128,7 +129,6 @@ public:
 private:
     cISC4Occupant& a_;
 };
-std::map<cISC4Occupant*, std::unique_ptr<OccupantView>> g_occupants;   // stateless pass-throughs, per address
 
 class BuildingView final : public IAutomataBuildingOccupant {
 public:
@@ -142,7 +142,6 @@ public:
 private:
     cISC4BuildingOccupant* b_;
 };
-std::map<cISC4BuildingOccupant*, std::unique_ptr<BuildingView>> g_buildings;
 
 // ---- the automaton view --------------------------------------------------------------------------------------------------
 class AutomatonViewImpl final : public ITrafficAutomataAutomaton, public cSC4AutomatonExtension {
@@ -320,9 +319,7 @@ IAutomataOccupant* CityOccupantView(cISC4Occupant* occupant) {
         auto* view = static_cast<AutomatonViewImpl*>(AutomatonView(automaton));
         return view ? view->Occupant() : nullptr;
     }
-    auto& slot = g_occupants[occupant];
-    if (!slot) slot = std::make_unique<OccupantView>(*occupant);
-    return slot.get();
+    return OccupantViewOf<OccupantView>(occupant, OccupantViewKind::Automata, *occupant);
 }
 
 // The city occupant behind a view CityOccupantView made (a dispatch's source station); null for any other view.
@@ -336,9 +333,7 @@ IAutomataBuildingOccupant* CityBuildingView(cIGZUnknown* object) {
     if (!object || !object->QueryInterface(kGZIID_cISC4BuildingOccupant, &raw) || !raw) return nullptr;
     auto* building = static_cast<cISC4BuildingOccupant*>(raw);
     building->Release();   // the caller's object keeps it
-    auto& slot = g_buildings[building];
-    if (!slot) slot = std::make_unique<BuildingView>(building);
-    return slot.get();
+    return OccupantViewOf<BuildingView>(building->AsOccupant(), OccupantViewKind::AutomataBuilding, building);
 }
 
 IAutomataGroupTemplate* GroupTemplateView(cSC4OccupantGroupTemplate* group) {

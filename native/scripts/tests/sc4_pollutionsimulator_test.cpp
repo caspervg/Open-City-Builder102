@@ -470,6 +470,30 @@ int main() {
             h2.footprint.occupant = &building;
             h2.footprint.holder = &buildingProps;
         }
+        // the lists hold their plants (Windows 0x006e45f0): a plant whose exemplar no longer says what it was built as stays listed
+        // when it's demolished, and it is still there to be saved; one that leaves its list is let go
+        {
+            auto* object = new OccupantObject();
+            object->AddRef();
+            Occupant plant;
+            plant.object = object;
+            cSCPropertyHolder plantProps, changed;
+            cSCPropertyHelp::SetPropertyValue(&plantProps, kPollutionOccIncinerator, std::uint32_t{100});
+            h2.footprint.occupant = &plant;
+            h2.footprint.holder = &plantProps;
+            const std::size_t before = fresh->IncineratorList().size();
+            fresh->DoOccupantChanged(&token, true);
+            CHECK(object->refs == 2 && fresh->IncineratorList().size() == before + 1);
+            h2.footprint.holder = &changed;
+            fresh->DoOccupantChanged(&token, false);
+            CHECK(object->refs == 2 && fresh->IncineratorList().size() == before + 1);
+            h2.footprint.holder = &plantProps;
+            fresh->DoOccupantChanged(&token, false);
+            CHECK(object->refs == 1 && fresh->IncineratorList().size() == before);
+            object->Release();
+            h2.footprint.occupant = &building;
+            h2.footprint.holder = &buildingProps;
+        }
         h2.footprintOk = false;
         void* raw = nullptr;
         CHECK(fresh->QueryInterface(kGZIID_cISC4PropRequester, &raw) && raw == static_cast<cISC4PropRequester*>(fresh));

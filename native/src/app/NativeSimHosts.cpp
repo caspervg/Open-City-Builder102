@@ -12,6 +12,7 @@
 #include <set>
 #include <vector>
 
+#include "app/NativeOccupantViews.h"
 #include "app/NativeCity.h"
 #include "sc4/AutomataControllerManager.h"
 #include "app/NativeEffects.h"
@@ -377,9 +378,7 @@ public:
         city->PositionToCell(lo[0], lo[2], out.cellX0, out.cellZ0);
         city->PositionToCell(hi[0], hi[2], out.cellX1, out.cellZ1);
         occupant->GetPosition(out.position);
-        auto& adapter = occupants_[occupant];
-        if (!adapter) adapter = std::make_unique<PollutionOccupant>(occupant);
-        out.occupant = adapter.get();
+        out.occupant = OccupantViewOf<PollutionOccupant>(occupant, OccupantViewKind::Pollution, occupant);
         return true;
     }
 
@@ -389,19 +388,13 @@ public:
         if (!object || !object->QueryInterface(kGZIID_cISC4Occupant, &raw) || !raw) return nullptr;
         auto* occupant = static_cast<cISC4Occupant*>(raw);
         occupant->Release();
-        auto& adapter = occupants_[occupant];
-        if (!adapter) adapter = std::make_unique<PollutionOccupant>(occupant);
-        return adapter.get();
+        return OccupantViewOf<PollutionOccupant>(occupant, OccupantViewKind::Pollution, occupant);
     }
 
     // the adapter the simulator lists for `occupant` (the query tool's rows), null when the simulator never saw it
     IPollutionOccupant* Adapter(cISC4Occupant* occupant) {
-        auto it = occupants_.find(occupant);
-        return it == occupants_.end() ? nullptr : it->second.get();
+        return FindOccupantView<PollutionOccupant>(occupant, OccupantViewKind::Pollution);
     }
-
-private:
-    std::map<cISC4Occupant*, std::unique_ptr<PollutionOccupant>> occupants_;
 };
 
 PollutionHost g_pollution;
@@ -595,13 +588,8 @@ public:
     const cISCPropertyHolder* SimulatorExemplar() override { return native::SimulatorExemplar(0x68f5524a); }
     IFireOccupant* FireOccupant(void* raw) override {
         auto* occupant = static_cast<cISC4Occupant*>(raw);
-        if (!occupant) return nullptr;
-        auto& adapter = occupants_[occupant];
-        if (!adapter) adapter = std::make_unique<native::FireOccupant>(occupant);
-        return adapter.get();
+        return OccupantViewOf<native::FireOccupant>(occupant, OccupantViewKind::Fire, occupant);
     }
-private:
-    std::map<cISC4Occupant*, std::unique_ptr<native::FireOccupant>> occupants_;
 };
 
 FireHost g_fire;
@@ -688,13 +676,8 @@ public:
     const cISCPropertyHolder* SimulatorExemplar() override { return native::SimulatorExemplar(0x28dfcf89); }
     IPoliceOccupant* PoliceOccupant(void* raw) override {
         auto* occupant = static_cast<cISC4Occupant*>(raw);
-        if (!occupant) return nullptr;
-        auto& adapter = occupants_[occupant];
-        if (!adapter) adapter = std::make_unique<native::PoliceOccupant>(occupant);
-        return adapter.get();
+        return OccupantViewOf<native::PoliceOccupant>(occupant, OccupantViewKind::Police, occupant);
     }
-private:
-    std::map<cISC4Occupant*, std::unique_ptr<native::PoliceOccupant>> occupants_;
 };
 
 PoliceHost g_police;
@@ -827,9 +810,7 @@ public:
         if (!object->QueryInterface(kGZIID_cISC4Occupant, &raw) || !raw) return nullptr;
         auto* occupant = static_cast<cISC4Occupant*>(raw);
         occupant->Release();
-        auto& adapter = occupants_[occupant];
-        if (!adapter) adapter = std::make_unique<ResidentialOccupant>(occupant);
-        return adapter.get();
+        return OccupantViewOf<ResidentialOccupant>(occupant, OccupantViewKind::Residential, occupant);
     }
     cSC4BudgetSimulator* BudgetSimulator() override { return Component<cSC4BudgetSimulator>(CityComponent::BudgetSimulator, kGZCLSID_cSC4BudgetSimulator); }
     void EnactedOrdinances(std::vector<const cISCPropertyHolder*>& out) override {
@@ -893,8 +874,6 @@ public:
     float TerrainAltitude(float x, float z) override { cSTETerrain* t = Terrain(); return t ? t->GetAltitude(x, z) : 0.0f; }
     std::uint64_t BeginSlice(std::uint32_t milliseconds) override { return NowMicroseconds() + std::uint64_t{milliseconds} * 1000u; }
     bool SliceExpired(std::uint64_t slice) override { return NowMicroseconds() >= slice; }
-private:
-    std::map<cISC4Occupant*, std::unique_ptr<ResidentialOccupant>> occupants_;
 };
 
 ResidentialHost g_residential;
