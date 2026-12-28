@@ -797,9 +797,21 @@ void TestReleaseModel() {
     CHECK(original->refCount == 1);
 }
 
+// A city can use one array more than 65,535 times: the count goes on, and the last user frees the array.
+void TestManyUsersOfOneArray() {
+    auto* array = new s3d::cS3DVertexArray();
+    constexpr std::uint32_t kUsers = 70000;
+    for (std::uint32_t i = 0; i < kUsers; ++i) array->AddRef();
+    CHECK(array->refCount == kUsers);
+    for (std::uint32_t i = 1; i < kUsers; ++i) array->Release();
+    CHECK(array->refCount == 1);
+    CHECK(array->Release() == 0);
+}
+
 }  // namespace
 
 int main() {
+    TestManyUsersOfOneArray();
     TestDefaults();
     TestSetModelConvertsMeshes();
     TestDestructorRestoresArrays();
