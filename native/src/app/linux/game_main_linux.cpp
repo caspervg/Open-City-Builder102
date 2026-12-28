@@ -2598,6 +2598,10 @@ int RunScenario(const std::string& path) {
             int percent = 100;
             words >> percent;
             native::NativeSetPowerFunding(percent);
+        } else if (command == "roadfunding") {   // roadfunding [PERCENT]: the road and mass transit departments' funding, then the damaged cells and the cell counts
+            int percent = -1;
+            if (!(words >> percent)) percent = -1;
+            native::NativeRoadFunding(percent);
         } else if (command == "demolish") {   // demolish X0 Z0 X1 Z1 [PRIVILEGE]: the bulldozer's commit on a cell rectangle (default the player's privilege 1; 0 = as the tutorial asks), effects on
             sc4::DemolitionRegion region;
             words >> region.bounds.x0 >> region.bounds.z0 >> region.bounds.x1 >> region.bounds.z1;

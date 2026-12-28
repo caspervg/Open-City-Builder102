@@ -867,7 +867,7 @@ private:
     bool ReduceEdgeDensities(const cSC4LimitTimer& timer);   // state 6 (0x007110B0)
     void ReduceTransitSwitches();                    // state 3
     void BumpCellCount(int type, bool inserted);
-    void NetworkBookkeeping(cSC4NetworkOccupant* occupant, bool inserted, bool budgets);   // §3.6
+    void NetworkBookkeeping(cSC4NetworkOccupant* occupant, bool inserted);   // §3.6
     void SyncBudgetCounters();
     template <class T> cSC4SimGrid<T>* MakeGrid(std::uint32_t id, int tract);
     template <class T> void AdoptSavedGrid(cSC4SimGrid<T>*& member, std::uint32_t id);   // Init keeps what Read loaded

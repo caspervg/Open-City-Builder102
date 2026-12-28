@@ -824,7 +824,7 @@ void cSC4TrafficSimulator::SyncBudgetCounters() {
 }
 
 // §3.6: the per-type cell counts (and the department costs from them) and the intact / damaged road and rail cell sets.
-void cSC4TrafficSimulator::NetworkBookkeeping(cSC4NetworkOccupant* occupant, bool inserted, bool budgets) {
+void cSC4TrafficSimulator::NetworkBookkeeping(cSC4NetworkOccupant* occupant, bool inserted) {
     float position[3] = {};
     static_cast<const cSC4NetworkOccupant*>(occupant)->GetPosition(position);
     int x = 0, z = 0;
@@ -834,7 +834,7 @@ void cSC4TrafficSimulator::NetworkBookkeeping(cSC4NetworkOccupant* occupant, boo
     auto roadChanged = [&](int t) {   // DoRoadChanged 0x007155D0
         BumpCellCount(t, inserted);
         SyncBudgetCounters();
-        if (budgets) UpdateRoadsBudget();
+        UpdateRoadsBudget();
         if (t == 2 || t == 12) return;
         if (inserted) healthyRoads_.Insert(key), ++roadPotholeTotal_;
         else {
@@ -867,12 +867,12 @@ void cSC4TrafficSimulator::NetworkBookkeeping(cSC4NetworkOccupant* occupant, boo
             }
         }
         SyncBudgetCounters();
-        if (budgets) UpdateMassTransitBudget();
+        UpdateMassTransitBudget();
     }
     if (occupant->IsOfType(7) && !(occupant->GetNetworkFlag() & 0x80000000u)) {
         BumpCellCount(7, inserted);
         SyncBudgetCounters();
-        if (budgets) UpdateMassTransitBudget();
+        UpdateMassTransitBudget();
     }
 }
 
@@ -934,7 +934,7 @@ void cSC4TrafficSimulator::DoTunnelChanged(cSC4NetworkOccupant* portal, bool ins
 
 // §3.6 bookkeeping, then the network part (traffic-network.md §3).
 void cSC4TrafficSimulator::DoNetworkOccupantChanged(cSC4NetworkOccupant* occupant, bool inserted) {
-    NetworkBookkeeping(occupant, inserted, true);
+    NetworkBookkeeping(occupant, inserted);
     float position[3] = {};
     static_cast<const cSC4NetworkOccupant*>(occupant)->GetPosition(position);
     int x = 0, z = 0;
@@ -1039,12 +1039,9 @@ void cSC4TrafficSimulator::DoPostCityInit() {
     if (!initialized_ || cellsX_ <= 0) return;
     const auto t0 = std::chrono::steady_clock::now();
     if (std::getenv("SC4_TRAFFICDUMP")) DumpTrips("trips_saved.txt");
-    // The saved cell counts and pothole sets are not read (the record is replayed as loaded): the pieces give them again, with the
-    // occupant-message rules of §3.6.
-    cellCounts_.fill(0);
-    healthyRoads_.Clear(); damagedRoads_.Clear(); healthyRail_.Clear(); damagedRail_.Clear();
-    roadPotholeTotal_ = railPotholeTotal_ = 0;
-    roadPotholeCount_ = railPotholeCount_ = 0;
+    // The cell counts and the damage sets are the record's (Read). The original can recount the pieces here (Windows 0x007208a5),
+    // but nothing ever sets the flag that asks for it.
+    SyncBudgetCounters();
     // the saved edge densities; DoConnectionsChanged below adds the missing network cells and drops cells that lost their network
     if (loaded_.valid) {
         for (const auto& [key, record] : loaded_.edgeDensities) edgeDensities_[key] = record;
@@ -1053,14 +1050,6 @@ void cSC4TrafficSimulator::DoPostCityInit() {
         if (loaded_.destinations.size() == cellTripFlags_.size())
             for (std::size_t row = 0; row < cellTripFlags_.size(); ++row)
                 if (loaded_.destinations[row].size() == cellTripFlags_[row].size()) cellTripFlags_[row] = loaded_.destinations[row];
-    }
-    {
-        std::vector<cSC4NetworkOccupant*> all;
-        host_->NetworkOccupantsInRect(0, 0, cellsX_ - 1, cellsZ_ - 1, all);
-        for (cSC4NetworkOccupant* occupant : all) {
-            NetworkBookkeeping(occupant, true, false);
-            occupant->Release();
-        }
     }
     // The transit switches: the original restores its table from the record and re-reads every switch's rules from its building;
     // here each lot with the rules property is activated afresh (the ids and the loads start over).

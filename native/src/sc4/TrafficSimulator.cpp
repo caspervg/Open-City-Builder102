@@ -491,18 +491,24 @@ bool cSC4TrafficSimulator::Read(cIGZIStream& stream) {
     strikeState_ = StrikeState(u8);
     stream.GetSint32(s32);
     strikeDays_ = s32;
-    // the damage blocks: the cells come again from the pieces (DoPostCityInit), the damage rate is kept
-    const auto damage = [&](float& rate) {
+    // the damage blocks: cell total, damaged count, damage rate, the intact cells and the damaged ones
+    const auto damage = [&](std::uint32_t& cells, int& damaged, float& rate, CellSet& intact, CellSet& broken) {
+        stream.GetUint32(cells);
         stream.GetUint32(u32);
-        stream.GetUint32(u32);
+        damaged = int(u32);
         stream.GetFloat32(rate);
-        for (int set = 0; set < 2; ++set) {
+        for (CellSet* set : {&intact, &broken}) {
+            set->Clear();
             stream.GetUint32(u32);
-            many(u32, [&] { std::uint32_t cell = 0; GetCellKey16(stream, cell); });
+            many(u32, [&] {
+                std::uint32_t cell = 0;
+                GetCellKey16(stream, cell);
+                set->Insert(cell);
+            });
         }
     };
-    damage(roadFundingAccum_);
-    if (version > 0x19) damage(railFundingAccum_);
+    damage(roadPotholeTotal_, roadPotholeCount_, roadFundingAccum_, healthyRoads_, damagedRoads_);
+    if (version > 0x19) damage(railPotholeTotal_, railPotholeCount_, railFundingAccum_, healthyRail_, damagedRail_);
     stream.GetUint8(u8);                                            // the cycle state
     L.state = u8;
     stream.GetSint8(L.scanState);                                   // ScanningIterator: state, cell, step, rectangle
@@ -619,7 +625,11 @@ bool cSC4TrafficSimulator::Read(cIGZIStream& stream) {
     stream.GetFloat32(avgCarCommute_);
     stream.GetFloat32(L.carLenSum); stream.GetUint32(L.carLenCount);
     if (version >= 0x15) { stream.GetFloat32(L.freightLenSum); stream.GetUint32(L.freightCount); }
-    for (std::int32_t i = 0; i < pathTypes && !stream.GetError(); ++i) stream.GetUint32(u32);   // the cell counts: from the pieces
+    cellCounts_.fill(0);                                            // a record with fewer types leaves the rest at 0
+    for (std::int32_t i = 0; i < pathTypes && !stream.GetError(); ++i) {
+        stream.GetUint32(u32);
+        if (i < 13) cellCounts_[std::size_t(i)] = u32;
+    }
     std::uint32_t freeCount = 0;                                    // the free destinations per lane group (4); missing ones 0xffffffff
     stream.GetUint32(freeCount);
     L.freeDestinations.fill(0xffffffffu);

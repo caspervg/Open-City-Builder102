@@ -1297,6 +1297,10 @@ int main() {
         const std::string path = "/tmp/sc4_traffic_fresh_" + std::to_string(getpid()) + ".sc4";
         const std::string again = "/tmp/sc4_traffic_resave_" + std::to_string(getpid()) + ".sc4";
         std::vector<std::uint8_t> first, second;
+        for (int z : {2, 3, 4}) fresh.HealthyRoadCells().Insert(CellKey(1, z));
+        fresh.DamagedRoadCells().Insert(CellKey(2, 3));
+        fresh.DamagedRailCells().Insert(CellKey(3, 5));
+        fresh.SetRoadPotholeCapacity(4);
         if (sc4::cSC4DBSegment* seg = open(path, true)) {
             sc4::cISC4DBSegmentOStream* os = nullptr;
             CHECK(seg->OpenOStream(key, &os, true));
@@ -1350,6 +1354,9 @@ int main() {
             host.listed.clear();
             host.allConnections.clear();
             back.DoPostCityInit();
+            // the damaged and intact cells are the record's: nothing repairs a road because the city was loaded
+            CHECK(back.HealthyRoadCells().Size() == 3 && back.DamagedRoadCells().Size() == 1 && back.IsRoadDamaged(2, 3));
+            CHECK(back.DamagedRailCells().Size() == 1 && back.DamagedRailCells().Contains(CellKey(3, 5)));
             // its connections pass marked the whole city for the intersection data; the record keeps the last rectangle, so the
             // comparison below takes the fresh city's
             int x0 = 0, z0 = 0, x1 = 0, z1 = 0;
