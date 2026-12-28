@@ -56,15 +56,17 @@ bool Trace() {
 
 // The frame's pixels inside the main-window rect (left, top, w, h) into `out` (made ARGB8888 w x h when null), scaled to the
 // frame's pixel size; outside the frame reads black. Null when no frame can be read.
-cIGZBuffer* CopyFrameRect(int left, int top, int w, int h, cIGZBuffer* out) {
+// With `framePixels` the area is given in the frame's own pixels, its left edge counted from the middle of the frame.
+cIGZBuffer* CopyFrameRect(int left, int top, int w, int h, cIGZBuffer* out, bool framePixels = false) {
     if (!g_readFrame || w <= 0 || h <= 0) return nullptr;
     std::vector<std::uint8_t> frame;
     std::uint32_t frameW = 0, frameH = 0;
     if (!g_readFrame(frame, frameW, frameH) || frameW == 0 || frameH == 0) return nullptr;
     WinMgr* manager = ActiveWinMgr();
     cIGZWin* main = manager ? manager->GetMainWindow() : nullptr;
-    const double scaleX = main && main->GetW() > 0 ? double(frameW) / main->GetW() : 1.0;
-    const double scaleY = main && main->GetH() > 0 ? double(frameH) / main->GetH() : 1.0;
+    const double scaleX = !framePixels && main && main->GetW() > 0 ? double(frameW) / main->GetW() : 1.0;
+    const double scaleY = !framePixels && main && main->GetH() > 0 ? double(frameH) / main->GetH() : 1.0;
+    if (framePixels) left += static_cast<int>(frameW / 2);
     cIGZBuffer* picture = out;
     if (!picture) {
         auto* made = new cGZBuffer();
@@ -373,6 +375,10 @@ private:
 };
 
 }  // namespace
+
+cIGZBuffer* CopyFramePixels(int fromMiddle, int top, int width, int height) {
+    return CopyFrameRect(fromMiddle, top, width, height, nullptr, true);
+}
 
 void SetSnapshotFrameReader(FrameReader reader) { g_readFrame = reader; }
 bool NativeReadFrame(std::vector<std::uint8_t>& bgra, std::uint32_t& width, std::uint32_t& height) {

@@ -12,6 +12,7 @@
 #include "app/NativeCityView.h"
 #include "app/NativeModelMaker.h"
 #include "app/NativeSnapshot.h"
+#include "sc4/CameraControl.h"
 #include "gz/Buffer.h"
 #include "sc4/LightingManager.h"
 #include "sc4/ModelMaker.h"
@@ -54,6 +55,8 @@ struct Host final : sc4::IRegionViewThumbnailHost {
     cISC43DRender* Renderer() override { return CityRenderer(); }
     void ForceFullRedraw() override { if (sc4::IRenderer3D* renderer = ViewRenderer()) renderer->ForceFullRedraw(); }
     void Draw() override { if (sc4::IRenderer3D* renderer = ViewRenderer()) renderer->Draw(); }
+    float PixelScale() override { return sc4::cSC4CameraControl::DevicePixelScale(); }
+    cIGZBuffer* TakeFramePicture(int fromMiddle, int width, int height) override { return CopyFramePixels(fromMiddle, 0, width, height); }
     void EndWholeCityModelLoads() override { if (sc4::cSC4ModelMaker* maker = CityModelMaker()) maker->EndWholeCityLoads(); }
     void CoverViewWithModels() override { NativeModelLoaderCoverView(); }
     sc4::cISC4LightingManager* LightingManager() override { return dynamic_cast<sc4::cISC4LightingManager*>(SL::spLightingManager); }

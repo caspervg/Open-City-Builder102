@@ -2,6 +2,7 @@
 #include "platform/SimProfile.h"
 #include "sc4/RegionViewThumbnail.h"
 
+#include <cmath>
 #include <optional>
 #include <algorithm>
 #include <cstdio>
@@ -310,11 +311,11 @@ bool SC4WriteCityRegionViewThumbnail(cIGZPersistDBSegment* segment, IRegionViewT
         Pump(host);
         lap.emplace("save thumbnail: the pictures");
         const int size = city->GetCitySizeType();
-        const unsigned long height = static_cast<unsigned long>(utilities->ViewportHeight() / 2 + kSnapshotPixelBottomHeights[size]);
-        const int halfWidth = utilities->ViewportWidth() / 2;
-        const int right = halfWidth + 1 + static_cast<int>(kSnapshotPixelWidths[size] >> 1);
-        const int left = halfWidth - static_cast<int>(kSnapshotPixelWidths[size] >> 1) - 1;
-        const unsigned long width = static_cast<unsigned long>(right - left);
+        const float pixelScale = host.PixelScale();
+        const int height = static_cast<int>(std::lround(static_cast<float>(utilities->ViewportHeight()) * pixelScale)) / 2 +
+                           kSnapshotPixelBottomHeights[size];
+        const int left = -static_cast<int>(kSnapshotPixelWidths[size] >> 1) - 1;   // from the middle of the frame
+        const int width = -2 * left;
         cIGZBuffer* images[4] = {};
         cIGZBuffer* masks[4] = {};
         cIGZBuffer* layerImages[4] = {};
@@ -322,13 +323,13 @@ bool SC4WriteCityRegionViewThumbnail(cIGZPersistDBSegment* segment, IRegionViewT
         // four jittered frames, each snapped as it is drawn and again with the border masks over it
         auto snapPasses = [&](cIGZBuffer* (&colors)[4], cIGZBuffer* (&borders)[4]) {
             for (int i = 0; i < 4; ++i) {
-                renderer->SetSubpixelImageBias(kJitterOffsets[i][0], kJitterOffsets[i][1]);
+                renderer->SetSubpixelImageBias(kJitterOffsets[i][0] / pixelScale, kJitterOffsets[i][1] / pixelScale);
                 host.ForceFullRedraw();
                 host.Draw();
-                colors[i] = SC4TakeSnapshot(host, left, 0, width, height);
+                colors[i] = host.TakeFramePicture(left, width, height);
                 if (!colors[i]) return false;
                 SC4RenderRegionBorderMasks(host);
-                borders[i] = SC4TakeSnapshot(host, left, 0, width, height);
+                borders[i] = host.TakeFramePicture(left, width, height);
                 if (!borders[i]) return false;
             }
             return true;
@@ -349,7 +350,7 @@ bool SC4WriteCityRegionViewThumbnail(cIGZPersistDBSegment* segment, IRegionViewT
             if (image && mask) {
                 int top = 0;
                 if (SC4MarkRegionViewThumbnailOpaque(image, top) && top != 0) {
-                    const cRZRect crop{0, top, static_cast<std::int32_t>(width), static_cast<std::int32_t>(height)};
+                    const cRZRect crop{0, top, width, height};
                     auto replace = [&](cIGZBuffer*& buffer) {
                         if (cIGZBuffer* cropped = SC4CropImage(host, buffer, crop)) {
                             buffer->Release();

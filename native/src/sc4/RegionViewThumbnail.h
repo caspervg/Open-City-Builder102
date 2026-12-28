@@ -54,6 +54,11 @@ public:
     // SL::spRenderer vslots 0x50 ForceFullRedraw / 0x54 Draw: one frame of the city view, as the view window draws it
     virtual void ForceFullRedraw() = 0;
     virtual void Draw() = 0;
+    // Port: the frame can have more pixels than the viewport has units (a scaled interface), and the camera draws the city
+    // at its own size in those pixels. The picture is measured in them: pixels per viewport unit, and the frame's top rows
+    // from `fromMiddle` pixels off its middle (one reference, or null).
+    virtual float PixelScale() { return 1.0f; }
+    virtual cIGZBuffer* TakeFramePicture(int fromMiddle, int width, int height) = 0;
     // Port (see cSC4ModelMaker::EndWholeCityLoads): the pictures are taken, the player's view may come back through the
     // background model loader; and the loader makes the view's models before the view is drawn again.
     virtual void EndWholeCityModelLoads() {}

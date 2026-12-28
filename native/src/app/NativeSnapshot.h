@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <vector>
 
+class cIGZBuffer;
 class cIGZWin;
 
 namespace native {
@@ -13,6 +14,9 @@ void SetSnapshotFrameReader(FrameReader reader);
 void* SnapshotColorBufferExtension();
 // The frame's pixels through the reader above (top-down BGRA); false without a reader or a frame.
 bool NativeReadFrame(std::vector<std::uint8_t>& bgra, std::uint32_t& width, std::uint32_t& height);
+// A copy of an area of the frame in the frame's own pixels, black outside the frame: `fromMiddle` is its left edge
+// counted from the middle of the frame. One reference, or null without a frame.
+cIGZBuffer* CopyFramePixels(int fromMiddle, int top, int width, int height);
 // Installs the snapshot host and the picture view's host.
 void InstallSnapshotHost();
 // cSC4WinSnapshotTaker::CreateWinSnapshotTaker(parent, size): the frame over the city view (size 0), or over the region
