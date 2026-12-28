@@ -151,6 +151,28 @@ int main() {
         check->GZOnMouseUpL(1, 1, 0);
         CHECK(check->IsChecked());
     }
+    {   // the space bar on a button that closes its own window: the button lives until its click is done
+        struct Closing final : cGZWin {
+            using cGZWin::cGZWin;
+            bool DoMessage(cGZMessage& m) override {
+                if (m.type == kGZMsgCommand && m.param1 == kBtnCmdActivated) ChildDeleteAll();
+                return true;
+            }
+        };
+        auto* window = new Closing(&mgr);
+        window->AddRef();
+        window->SetArea(0, 0, 100, 100);
+        auto* ok = new Button(&mgr);
+        ok->SetID(7);
+        ok->SetArea(10, 10, 74, 34);
+        ok->Init();
+        window->ChildAdd(ok);
+        ok->SetCtx(&ctx);
+        ok->GZOnKeyDown(0x20, 0);
+        ok->GZOnKeyUp(0x20, 0);
+        CHECK(window->GetChildCount() == 0);
+        window->Release();
+    }
     strip->Release();
     target->Release();
     std::printf(failures ? "FAILED\n" : "gz_winbtn ok\n");
